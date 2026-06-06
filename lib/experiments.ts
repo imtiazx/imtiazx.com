@@ -32,6 +32,27 @@ export interface ExperimentAlbum {
   pieces: ExperimentPiece[];
 }
 
+// Standalone experiments live outside any album. Use for forward-looking or
+// in-progress work that doesn't belong with a curated set of finished pieces.
+export type ExperimentStandaloneStatus = "Ongoing" | "Planned";
+
+export interface ExperimentStandaloneMedia {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export interface ExperimentStandalone {
+  id: string;
+  title: string;
+  status: ExperimentStandaloneStatus;
+  // Paragraphs render with vertical spacing between them.
+  description: string[];
+  timeline: string;
+  poster: ExperimentStandaloneMedia;
+}
+
 export const albums: ExperimentAlbum[] = [
   {
     id: "origins",
@@ -76,4 +97,7 @@ export const albums: ExperimentAlbum[] = [
       },
     ],
   },
+];
+
+export const standalones: ExperimentStandalone[] = [
 ];
