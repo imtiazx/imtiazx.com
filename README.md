@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# imtiazx.com
 
-## Getting Started
+The portfolio of Imtiaz (imtiazx), data and AI consultant.
 
-First, run the development server:
+The site is one field of dots that keeps changing its mind: a terminal, a bell
+curve, a network, a human brain, two cubes that Ramanujan would recognize, a
+galaxy, or any word you type. All 51,870 dots are on their own springs, solved on
+the graphics card, with a 2D fallback for devices without one. The page itself is
+loose too. Type `mess` into the terminal and watch it get back to work.
+
+## Run it
+
+Needs Node 20.9 or newer.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # production build, also checks types
+npm run check      # blocks emails and secrets, and proves the puzzle has one answer
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+There are no environment variables. Runtime dependencies are Next.js, React and three.js.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Update the content
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Everything you would want to edit is in `content/`. No component holds copy
+about projects, jobs or results.
 
-## Learn More
+| To change | Edit |
+|---|---|
+| Name, role, social links | `content/site.ts` |
+| The opening sequence | `content/roles.ts` |
+| What the terminal says | `content/terminal.ts` |
+| Day job | `content/dayjob.ts` |
+| The puzzle | `content/puzzle.ts` |
+| Hobby projects and case studies | `content/work.ts` |
+| Clips | `content/films.ts` |
+| Years, resume history, skills | `content/career.ts` |
+| Certificates, competitions | `content/record.ts` |
+| Lab | `content/lab.ts` |
 
-To learn more about Next.js, take a look at the following resources:
+### Add a clip
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Export an H.264 MP4, ideally under 15 MB, and save it in `public/films/`, for
+   example `public/films/accenova.mp4`.
+2. In `content/films.ts`, set `src: "/films/accenova.mp4"`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+It plays silently while on screen. Visitors on data saver or reduced motion get
+the poster and a play button.
 
-## Deploy on Vercel
+### Add an image
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Images are resized ahead of time. Save two WebP files named
+`name-900.webp` and `name-1600.webp`, then list both widths in the content file.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## How it is built
+
+| Path | What it does |
+|---|---|
+| `lib/formations.ts` | The shapes the dots can take |
+| `lib/cosmos/` | The engine: three.js, the 2D fallback, and the state they share |
+| `lib/loose.ts` | The spring physics for headlines, buttons and everything else |
+| `lib/bots.ts` | The puzzle's robots, modelled in code. `lib/bot2d.ts` is the flat version |
+| `lib/sound.ts` | Optional generated sound, silent until asked |
+| `public/models/brain.bin` | The brain surface, 26,000 triangles |
+| `public/models/hypercar.bin` | The TorqueLens car, packed layer by layer |
+| `components/` | One file per section |
+| `app/` | Routes: `/`, `/work/[slug]`, `/lab`, `/resume` |
+
+The typeface is Mona Sans by GitHub, under the SIL Open Font License
+(`public/fonts/OFL.txt`), subset to Latin.
+
+## Credits
+
+The brain is simplified and repacked from two research templates. The cortex is
+fsaverage5, an average of 40 people, distributed with
+[FreeSurfer](https://surfer.nmr.mgh.harvard.edu/). The cerebellum and stem come
+from the [ICBM 152 atlas](https://nist.mni.mcgill.ca/icbm-152-nonlinear-atlases-2009/),
+Montreal Neurological Institute, McGill University. Keep
+`public/models/brain-license.txt` next to the model: both licenses ask for it.

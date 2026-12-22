@@ -1,0 +1,291 @@
+// The same show on a plain 2D canvas, for devices without usable WebGL.
+// It draws 1,729 points, which is one of the better numbers.
+
+import { loadBrain } from "@/lib/brain";
+import { BRAIN, WORD, blinks, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { bus } from "./bus";
+import { createRoute } from "./route";
+import type { Engine } from "./engine";
+
+const N = 1729;
+
+/** One coordinate of a point on its way along its path. */
+const along = (f: Formation, q: number, t: number) => {
+  const v = f.flow[q];
+  const p = f.base[q] + v * t;
+  return f.bow && v ? p - (f.base[q] + v * 0.5) * f.bow * 4 * t * (1 - t) : p;
+};
+
+export function createFlat(canvas: HTMLCanvasElement): Engine {
+  const ctx = canvas.getContext("2d")!;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  bus.points = N;
+  const cache = new Map<string, Formation>();
+  const get = (i: number) => {
+    const id = sequence[Math.min(i, sequence.length - 1)];
+    if (!cache.has(id)) cache.set(id, formations[id](N));
+    return cache.get(id)!;
+  };
+  const r = rng(99);
+  const rand = Float32Array.from({ length: N * 4 }, r);
+  const starField = Float32Array.from({ length: 120 * 3 }, r);
+  const push = new Float32Array(N * 4);
+  const out = new Float32Array(N * 3);
+  let ink = "";
+  let brand = "";
+  let faint = "";
+  let w = 1;
+  let h = 1;
+  let dpr = 1;
+  const spot = { x: 0, y: 0, scale: 1 };
+  let yaw = 0;
+  let pitch = 0;
+  let spinX = 0;
+  let spinY = 0;
+  let twist = 0;
+  let twistV = 0;
+  let held = false;
+  let idle = 9;
+  let aim = 0;
+  const route = createRoute();
+  let chaos = 0;
+  let gone = false;
+  const later = setTimeout(
+    () => void loadBrain().then((m) => m && !gone && cache.delete(sequence[BRAIN])),
+    1200,
+  );
+  let presence = 0;
+  let intro = still ? 1 : 0;
+  let clock = 0;
+  let raf = 0;
+  let last = 0;
+  let px = -9999;
+  let py = 0;
+
+  const colors = () => {
+    const css = getComputedStyle(document.documentElement);
+    ink = css.getPropertyValue("--ink").trim();
+    brand = css.getPropertyValue("--brand").trim();
+    faint = css.getPropertyValue("--faint").trim();
+  };
+  const resize = () => {
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    if (!w || !h) return;
+    dpr = Math.min(1.25, devicePixelRatio || 1);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    Object.assign(spot, bus.place(w, h));
+  };
+
+  const draw = (dt: number) => {
+    const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
+    clock += dt;
+    intro = Math.min(1, intro + dt / 2);
+    const { a, b, mix } = route.step(dt, still, WORD - 1);
+    const goal = bus.place(w, h);
+    spot.x += (goal.x - spot.x) * ease(4);
+    spot.y += (goal.y - spot.y) * ease(4);
+    spot.scale += (goal.scale - spot.scale) * ease(4);
+    presence += (bus.presence - presence) * ease(5);
+    const near = route.near();
+    if (bus.mess && !still) {
+      bus.mess = 0;
+      chaos = 1;
+      for (let i = 0; i < N; i++) {
+        const g = rand[i * 4 + 1] * 6.2832;
+        const f = 9 + 34 * rand[i * 4 + 3] ** 2;
+        push[i * 4 + 2] += Math.cos(g) * f;
+        push[i * 4 + 3] += Math.sin(g) * f;
+      }
+    }
+    chaos = Math.max(0, chaos - dt / 3.4);
+    const pull = 46 * ((1 - chaos) ** 2.2);
+    const slip = 0.88 + chaos * 0.09;
+    if (!held) {
+      idle += dt;
+      spinX *= Math.exp(-dt * 1.7);
+      spinY *= Math.exp(-dt * 1.7);
+      if (idle > 1.2) {
+        yaw -= yaw * ease(solid(near) ? 0.55 : 1.7);
+        pitch -= pitch * ease(solid(near) ? 0.55 : 1.7);
+      }
+    }
+    yaw += spinX * dt;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch + spinY * dt));
+    twistV = (twistV + (spinX * 0.16 - twist) * 90 * dt) * Math.exp(-dt * 5);
+    twist += twistV * dt;
+
+    const A = get(a);
+    const B = get(b);
+    const enter = 1 - (1 - intro) ** 4;
+    const loose = solid(near) ? 1 : 0.32;
+    const drift = near === 7 ? clock * 0.05 : Math.sin(clock * 0.42) * 0.34;
+    const angle = -yaw + (still ? 0.35 : drift + aim * 0.35) * loose;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const time = clock * 0.14;
+    const blink = blinks(near) && clock % 1.06 > 0.56 && !still;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = brand;
+    for (let i = 0; i < 120; i++) {
+      const z = 0.2 + starField[i * 3 + 2] * 0.8;
+      const y = (((starField[i * 3 + 1] - scrollY * z * 0.00035) % 1) + 1) % 1;
+      ctx.globalAlpha = 0.35 * z;
+      ctx.fillRect(starField[i * 3] * w, y * h, 1.6, 1.6);
+    }
+
+    for (let i = 0; i < N; i++) {
+      const j = i * 3;
+      const t = Math.min(1, Math.max(0, (mix - rand[i * 4] * 0.4) / 0.6));
+      const e = t * t * (3 - 2 * t);
+      const arc = Math.sin(e * 3.14159) * 1.1;
+      const fa = (A.phase[i] + time) % 1;
+      const fb = (B.phase[i] + time) % 1;
+      const ax = along(A, j, fa);
+      const ay = along(A, j + 1, fa);
+      const az = along(A, j + 2, fa);
+      let x = ax + (along(B, j, fb) - ax) * e + (rand[i * 4 + 1] - 0.5) * arc;
+      let y = ay + (along(B, j + 1, fb) - ay) * e + (rand[i * 4 + 2] - 0.5) * arc;
+      let z = az + (along(B, j + 2, fb) - az) * e + (rand[i * 4 + 3] - 0.5) * arc;
+      if (enter < 1) {
+        x += ((rand[i * 4 + 1] - 0.5) * 6 - x) * (1 - enter);
+        y += ((rand[i * 4 + 2] - 0.5) * 6 - y) * (1 - enter);
+        z += ((rand[i * 4 + 3] - 0.5) * 3 - z) * (1 - enter);
+      }
+      const g = angle - twist * y;
+      const cos = Math.cos(g);
+      const sin = Math.sin(g);
+      const rx = x * cos + z * sin;
+      const rz0 = z * cos - x * sin;
+      const ry = y * cp - rz0 * sp;
+      const rz = rz0 * cp + y * sp;
+      const d = 1 / Math.max(0.4, 1 + rz * 0.3);
+      const k = i * 4;
+      const sx = spot.x + rx * spot.scale * d;
+      const sy = spot.y + ry * spot.scale * d;
+      const dx = sx + push[k] - px;
+      const dy = sy + push[k + 1] - py;
+      const m = dx * dx + dy * dy;
+      if (m < 8100 && m > 0.01) {
+        const q = Math.sqrt(m);
+        const f = ((1 - q / 90) * 150 * dt) / q;
+        push[k + 2] += dx * f;
+        push[k + 3] += dy * f;
+      }
+      push[k + 2] = (push[k + 2] - push[k] * pull * dt) * slip;
+      push[k + 3] = (push[k + 3] - push[k + 1] * pull * dt) * slip;
+      push[k] += push[k + 2] * dt * 60;
+      push[k + 1] += push[k + 3] * dt * 60;
+      out[j] = sx + push[k];
+      out[j + 1] = sy + push[k + 1];
+      out[j + 2] = d;
+    }
+
+    const { lines } = get(near);
+    const part = route.rest() * presence * intro;
+    if (lines.length && part > 0.02) {
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const at2 = (q: number): [number, number] => {
+        const rx = lines[q] * cos + lines[q + 2] * sin;
+        const z0 = lines[q + 2] * cos - lines[q] * sin;
+        const ry = lines[q + 1] * cp - z0 * sp;
+        const d = 1 / (1 + (z0 * cp + lines[q + 1] * sp) * 0.3);
+        return [spot.x + rx * spot.scale * d, spot.y + ry * spot.scale * d];
+      };
+      ctx.globalAlpha = part * (near === 3 ? 0.25 : near === BRAIN ? 0.34 : 0.5);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let q = 0; q < lines.length; q += 6) {
+        // Only the near side of the brain, or it turns into a tangle.
+        if (near === BRAIN && lines[q + 2] * cos - lines[q] * sin > 0.05) continue;
+        ctx.moveTo(...at2(q));
+        ctx.lineTo(...at2(q + 3));
+      }
+      ctx.stroke();
+    }
+
+    const tone = mix > 0.5 ? B.tone : A.tone;
+    const dot = Math.max(1.8, Math.min(near === 7 ? 2.4 : 3.6, spot.scale / 82));
+    for (const kind of [3, 2, 0, 1]) {
+      ctx.fillStyle = kind === 1 ? brand : kind === 2 ? faint : ink;
+      ctx.globalAlpha = presence * (kind === 3 ? 0.26 : kind === 1 && blink ? 0.12 : 1);
+      for (let i = 0; i < N; i++) {
+        if (tone[i] !== kind) continue;
+        const s = dot * out[i * 3 + 2];
+        ctx.fillRect(out[i * 3] - s / 2, out[i * 3 + 1] - s / 2, s, s);
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    // Forty frames a second up front, a slow drift when it is only a backdrop.
+    const settled = presence < 0.3 && Math.abs(bus.presence - presence) < 0.02;
+    if (now - last < (settled ? 160 : 21)) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    bus.fps += (1 / Math.max(dt, 0.001) - bus.fps) * 0.05;
+    draw(dt);
+  };
+  const wake = () => {
+    cancelAnimationFrame(raf);
+    if (document.hidden) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  colors();
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  document.addEventListener("visibilitychange", wake);
+  wake();
+
+  return {
+    points: () => N,
+    recolor: colors,
+    pointer(x, y) {
+      px = x;
+      py = y;
+      if (x > -999) aim = (x / w) * 2 - 1;
+    },
+    hold(on) {
+      held = on;
+      idle = 0;
+      if (on) spinX = spinY = 0;
+    },
+    drag(dx, dy, dt) {
+      const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
+      spinX = spinX * 0.5 - dx * k * 0.58;
+      spinY = spinY * 0.5 - dy * k * 0.58;
+    },
+    respell() {
+      cache.delete(sequence[WORD]);
+      route.again(route.near() === WORD ? 7 : route.near(), WORD);
+    },
+    pulse(x, y) {
+      if (still) return;
+      for (let i = 0; i < N; i++) {
+        const dx = out[i * 3] - x;
+        const dy = out[i * 3 + 1] - y;
+        const m = Math.hypot(dx, dy) || 1;
+        const f = Math.max(0, 1 - m / spot.scale) ** 2 * 24;
+        push[i * 4 + 2] += (dx / m) * f;
+        push[i * 4 + 3] += (dy / m) * f;
+      }
+    },
+    distance: (x, y) => Math.hypot(x - spot.x, y - spot.y) / spot.scale,
+    destroy() {
+      gone = true;
+      clearTimeout(later);
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      document.removeEventListener("visibilitychange", wake);
+    },
+  };
+}

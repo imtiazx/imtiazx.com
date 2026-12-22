@@ -1,89 +1,69 @@
-import type { Metadata } from "next";
-import { DM_Serif_Display, DM_Sans, JetBrains_Mono } from "next/font/google";
-import { GeistSans } from "geist/font/sans";
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
+import type { ReactNode } from "react";
+import { Cosmos } from "@/components/Cosmos";
+import { GlideArrival } from "@/components/GlideLink";
+import { Nav } from "@/components/Nav";
+import { Physics } from "@/components/Physics";
+import { SayHi } from "@/components/SayHi";
+import { channels, site } from "@/content/site";
 import "./globals.css";
-import { ThemeProvider } from "@/components/providers/ThemeProvider";
-import { SoundProvider } from "@/components/providers/SoundProvider";
-import { Nav } from "@/components/layout/Nav";
-import { Footer } from "@/components/layout/Footer";
-import { PageTransition } from "@/components/layout/PageTransition";
-import { CustomCursor } from "@/components/ui/CustomCursor";
-import { PageLoader } from "@/components/ui/PageLoader";
-import { ScrollProgress } from "@/components/ui/ScrollProgress";
-import { DevNoticeBanner } from "@/components/ui/DevNoticeBanner";
 
-const dmSerifDisplay = DM_Serif_Display({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-serif",
+const mona = localFont({
+  src: "../public/fonts/mona-sans-latin.woff2",
+  weight: "200 900",
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
+  variable: "--font",
   display: "swap",
 });
-
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
 
 export const metadata: Metadata = {
-  title: "ImtiazX | Consciousness++",
-  description: "Exploring the space between human judgement and machine intelligence.",
+  metadataBase: new URL(site.url),
+  title: { default: site.title, template: "%s | imtiazx" },
+  description: site.description,
+  alternates: { canonical: "./" },
+  openGraph: { type: "website", siteName: "imtiazx", url: site.url, title: site.title, description: site.description },
+  twitter: { card: "summary_large_image", creator: "@Web3Gen0" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffeee1" },
+    { media: "(prefers-color-scheme: dark)", color: "#070405" },
+  ],
+};
+
+const person = {
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: site.fullName,
+  alternateName: ["Imtiaz", "ImtiazX"],
+  url: site.url,
+  jobTitle: site.role,
+  worksFor: { "@type": "Organization", name: site.employer },
+  sameAs: channels.map((c) => c.url),
+};
+
+// Runs before first paint so a saved theme never flashes.
+const themeScript = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${dmSerifDisplay.variable} ${dmSans.variable} ${jetbrainsMono.variable} ${GeistSans.variable}`}
-    >
+    <html lang="en" className={mona.variable} suppressHydrationWarning>
       <head>
-        {/* Runs synchronously before React hydrates so the correct theme class is
-            on <html> from frame one. Eliminates the light/dark flash on first paint. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var stored = localStorage.getItem('theme');
-                  var theme = stored || 'system';
-                  if (theme === 'system') {
-                    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                    if (prefersDark) document.documentElement.classList.add('dark');
-                  } else if (theme === 'dark') {
-                    document.documentElement.classList.add('dark');
-                  }
-                } catch(e) {}
-              })();
-            `,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(person) }} />
       </head>
-      <body className="antialiased">
-        <ThemeProvider>
-          <SoundProvider>
-            <PageLoader />
-            <ScrollProgress />
-            <CustomCursor />
-            <DevNoticeBanner />
-            <Nav />
-            <PageTransition>{children}</PageTransition>
-            <Footer />
-          </SoundProvider>
-        </ThemeProvider>
+      <body>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <Cosmos />
+        <Nav />
+        {children}
+        <SayHi />
+        <Physics />
+        <GlideArrival />
       </body>
     </html>
   );
