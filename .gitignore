@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel/
+.claude/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+*.log
+*.pem
+.DS_Store
+Thumbs.db
