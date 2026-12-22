@@ -12,7 +12,7 @@ const securityHeaders = [
 
 const nextConfig = {
   poweredByHeader: false,
-  reactStrictMode: true,
+  reactStrictMode: true, agentRules: false, experimental: { agentUpgrade: false },
   ...(isExport
     ? { output: "export", trailingSlash: true }
     : {
