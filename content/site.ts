@@ -9,7 +9,12 @@ export const site = {
   role: "Data and AI Strategy Consultant",
   employer: "Accenture",
   location: "Kolkata, India",
-  title: "imtiazx, who builds AI and then tries to break it",
+  /** The browser tab. Short, because tabs are. */
+  title: "imtiazx | it works now",
+  /** The browser tab, while somebody is looking at another one. */
+  away: "imtiazx | it broke again",
+  /** When the site is shared. */
+  shared: "My AI works. I only broke it 1,729 times.",
   description:
     "Imtiaz is a data and AI consultant. By day he builds agents for engineering teams. By night he builds things like this.",
 } as const;
@@ -54,6 +59,14 @@ export const channels: Channel[] = [
 ];
 
 export const linkedin = channels[0].url;
+
+/** The first thing anyone reads. 1,729 is also the number of dots in the cubes further down. */
+export const headline = {
+  times: 1729,
+  text: (times: number) => `My AI works.\nI only broke it ${times.toLocaleString("en-US")} times.`,
+  under:
+    "Imtiaz here. By day I build multi-agent systems for engineers. By night I build things like this, and then I break those too.",
+};
 
 /** The last thing every page says, next to two hands holding the world. */
 export const closing = {
