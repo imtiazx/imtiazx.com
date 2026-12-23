@@ -1165,50 +1165,207 @@ p > .text-link {
   }
 }
 
-/* ------------------------------------------------------------------- clips */
+/* ------------------------------------------------------------------- films */
 
-.clips {
-  display: grid;
-  gap: 2.5rem clamp(1rem, 2vw, 2rem);
+.reel-stage {
+  position: relative;
 }
-.clip-frame {
+/* Light spilling off the screen, sampled from the film itself. */
+.reel-glow {
+  position: absolute;
+  inset: -9% -5% -11%;
+  width: 110%;
+  height: 120%;
+  filter: blur(56px) saturate(1.7);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Spilled light only makes sense in the dark. */
+:root[data-theme="dark"] .reel-glow {
+  opacity: 0.6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .reel-glow {
+    opacity: 0.6;
+  }
+}
+.reel-screen {
   position: relative;
   aspect-ratio: 16 / 9;
-  border-radius: clamp(1rem, 2vw, 1.75rem);
+  /* Leave room for the names underneath, whatever the window. */
+  width: min(100%, 64svh * 16 / 9);
+  min-width: min(100%, 34rem);
+  margin-inline: auto;
+  border-radius: clamp(1rem, 2.4vw, 2.25rem);
   overflow: clip;
-  background: #0a0b10;
+  background: #050507;
 }
-.clip-frame img,
-.clip-frame video {
+.reel-screen video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: top;
+  opacity: 0;
+  transform: scale(1.04);
+  transition:
+    opacity 0.7s,
+    transform 1.4s var(--ease);
 }
-.clip-soon {
+.reel-screen video[data-on="true"] {
+  opacity: 1;
+  transform: none;
+}
+.reel-pause {
   position: absolute;
-  left: 1rem;
-  bottom: 1rem;
-  padding: 0.45rem 1rem;
+  top: clamp(0.6rem, 1.4vw, 1.25rem);
+  right: clamp(0.6rem, 1.4vw, 1.25rem);
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
   border-radius: 99rem;
-  background: #ff8a3d;
-  color: #1a0a04;
-  font-weight: 600;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-weight: 550;
 }
-.clip figcaption {
-  padding-top: 1.1rem;
+.reel-names {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(0.75rem, 2vw, 2rem);
+  margin-top: clamp(1.25rem, 2.6vw, 2.25rem);
+}
+.reel-names button {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  min-height: 2.75rem;
+  color: var(--soft);
+  font-size: clamp(1.15rem, 2.3vw, 2.1rem);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  text-align: left;
+  transition: color 0.3s;
+}
+.reel-names button:hover,
+.reel-names button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.reel-bar {
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: clip;
+}
+.reel-bar span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.reel-about {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 3rem;
+  min-height: 5.5rem;
+  margin-top: 1.1rem;
+  animation: reel-in 0.5s var(--ease);
+}
+@keyframes reel-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+}
+.reel-line {
+  max-width: 30em;
+  font-size: 1.1875rem;
+}
+.reel-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.25rem 1.5rem;
   color: var(--soft);
 }
-.clip h3 {
+.reel-links a,
+.film figcaption a {
   color: var(--ink);
-  font-size: 1.6rem;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+@media (max-width: 699.98px) {
+  .reel-names {
+    grid-template-columns: 1fr 1fr;
+  }
+  .reel-names button {
+    font-size: 1.35rem;
+  }
+  .reel-about {
+    min-height: 9.5rem;
+    align-content: start;
+  }
+}
+
+.film-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: clamp(0.9rem, 1.8vw, 1.75rem);
+  overflow: clip;
+  background: #050507;
+}
+.film-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.film-listen {
+  position: absolute;
+  left: clamp(0.75rem, 2vw, 1.75rem);
+  bottom: clamp(0.75rem, 2vw, 1.75rem);
+  background: #fff;
+  color: #0b0708;
+}
+.film figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  padding-top: 1rem;
+  color: var(--soft);
+}
+#film {
+  margin-top: clamp(2rem, 5vw, 4.5rem);
+}
+.case-figure video {
+  width: 100%;
+  height: auto;
+  border-radius: clamp(1rem, 2vw, 1.75rem);
+  background: #050507;
+}
+.lab article[data-media="film"][id] {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lab article[data-media="film"] .film {
+  order: -1;
 }
 @media (min-width: 900px) {
-  .clips {
-    grid-template-columns: 1.55fr 1fr;
+  .lab article[data-media="film"] .lab-copy {
+    grid-template-columns: 1fr 1.15fr;
+    column-gap: clamp(2rem, 5vw, 5rem);
+    align-content: start;
   }
-  .clip:last-child {
-    align-self: end;
+  .lab article[data-media="film"] h2 {
+    grid-row: 1 / span 2;
+  }
+  .lab article[data-media="film"] .when,
+  .lab article[data-media="film"] .lab-copy > p {
+    grid-column: 2;
   }
 }
 
@@ -1733,10 +1890,12 @@ p > .text-link {
         transform: translateX(clamp(2rem, 9vw, 8rem));
       }
     }
-    .clip-frame,
+    .reel-screen,
+    .page > .wrap > .film > .film-frame,
     .case-figure img,
+    .case-figure video,
     .case-car,
-    .lab article {
+    .lab article:not([data-media="film"]) {
       animation: arrive linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 32%;

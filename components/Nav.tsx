@@ -54,6 +54,12 @@ function ThemeButton() {
 
 function SoundButton() {
   const [on, setOn] = useState(false);
+  // A film with its own music turns this off.
+  useEffect(() => {
+    const off = () => setOn(false);
+    addEventListener("hush", off);
+    return () => removeEventListener("hush", off);
+  }, []);
   return (
     <button
       type="button"
