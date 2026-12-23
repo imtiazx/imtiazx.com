@@ -2,7 +2,7 @@ import { bus } from "./bus";
 
 /**
  * Decides which two shapes to show and how far between them. Scrolling slides
- * along the sequence. Asking for a shape by name hops straight to it.
+ * along the sequence. A longer jump hops straight there.
  */
 export function createRoute() {
   let shown = bus.shape;
@@ -13,14 +13,14 @@ export function createRoute() {
     /** 1 while resting on a shape, 0 halfway between two. */
     rest: () => Math.max(0, 1 - Math.abs(hop ? (hop.t > 0.5 ? 1 - hop.t : hop.t) : shown - Math.round(shown)) * 3),
     step(dt: number, still: boolean, last: number): { a: number; b: number; mix: number } {
-      const want = bus.guest ?? bus.shape;
+      const want = bus.shape;
       if (hop) {
         const settled = Math.round(want) === hop.b;
         // A change of mind mid-hop finishes the current one quickly first.
         hop.t = still ? 1 : Math.min(1, hop.t + (dt / 1.25) * (settled ? 1 : 2.6));
         if (hop.t === 1) {
           shown = hop.b;
-          if (bus.guest === null || !settled) hop = null;
+          hop = null;
         }
         if (hop) return { a: hop.a, b: hop.b, mix: hop.t };
       }
@@ -34,7 +34,7 @@ export function createRoute() {
       const a = Math.floor(at);
       return { a, b: a + 1, mix: at - a };
     },
-    /** Replays the arrival at the current guest, for a new word. */
+    /** Runs a change between two shapes now. Used to swap one word for the next. */
     again(from: number, to: number) {
       hop = { a: from, b: to, t: 0 };
     },

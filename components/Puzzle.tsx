@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LIMIT, answer, proof, robots, verdicts } from "@/content/puzzle";
+import { LIMIT, answer, proof, agents, verdicts } from "@/content/puzzle";
 import { drawBot, type Bot } from "@/lib/bot2d";
 import { hasGPU } from "@/lib/gpu";
 import { sound } from "@/lib/sound";
@@ -9,17 +9,17 @@ import { Loose } from "./Loose";
 
 type Mode = { kind: "play" } | { kind: "wrong"; clash: number } | { kind: "won" } | { kind: "proof"; step: number };
 
-/** A verdict that cannot be true if exactly the marked robots are broken. */
+/** A verdict that cannot be true if exactly the marked agents are broken. */
 const findClash = (marked: number[]) =>
   verdicts.findIndex(([a, b, bad]) => !marked.includes(a) && bad !== marked.includes(b));
 
-// Where each robot belongs, as fractions of the arena. Chosen by trying every
+// Where each agent belongs, as fractions of the arena. Chosen by trying every
 // arrangement and keeping the one whose lines cross least.
 const WIDE = [[0.29, 0.74], [0.71, 0.2], [0.66, 0.82], [0.505, 0.5], [0.35, 0.18], [0.89, 0.54], [0.11, 0.36]];
 const TALL = [[0.17, 0.5], [0.76, 0.11], [0.24, 0.13], [0.29, 0.82], [0.83, 0.5], [0.5, 0.32], [0.75, 0.82]];
 
 const list = (ids: number[]) => {
-  const n = ids.map((i) => robots[i]);
+  const n = ids.map((i) => agents[i]);
   return n.length < 2 ? (n[0] ?? "nobody") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
 };
 
@@ -86,7 +86,7 @@ export function Puzzle() {
     const el = canvas.current!;
     const ctx = el.getContext("2d")!;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const bots: Bot[] = robots.map(() => ({
+    const bots: Bot[] = agents.map(() => ({
       x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0, r: 40, bad: 0, lookX: 0, lookY: 0, hop: 0, shut: false,
     }));
     let models: { draw(bots: Bot[], clock: number): void; resize(w: number, h: number): void; destroy(): void } | null = null;
@@ -121,7 +121,7 @@ export function Puzzle() {
           b.vx += ((held.x - b.x) * 380 - b.vx * 30) * dt;
           b.vy += ((held.y - b.y) * 380 - b.vy * 30) * dt;
         } else {
-          // A slow spring, so a thrown robot takes its time walking home.
+          // A slow spring, so a thrown agent takes its time walking home.
           const k = 0.8 + 15 * slack;
           b.vx += (-(b.x - b.hx) * k - b.vx * (1.2 + 2.8 * slack)) * dt;
           b.vy += (-(b.y - b.hy) * k - b.vy * (1.2 + 2.8 * slack)) * dt;
@@ -140,7 +140,7 @@ export function Puzzle() {
           o.vy -= (dy / m) * f;
         }
       });
-      // Opinions work like elastic: pull one robot and its friends feel it.
+      // Opinions work like elastic: pull one agent and its friends feel it.
       for (const [p, q] of verdicts) {
         const a = bots[p];
         const b = bots[q];
@@ -204,7 +204,7 @@ export function Puzzle() {
         const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const ux = (b.x - a.x) / len;
         const uy = (b.y - a.y) / len;
-        // Lines sag when robots are close and pull straight when stretched.
+        // Lines sag when agents are close and pull straight when stretched.
         const rest = Math.hypot(b.hx - a.hx, b.hy - a.hy) || 1;
         const bend = len * 0.12 * Math.min(2, (rest / len) ** 2);
         const sx = a.x + ux * a.r * 1.12;
@@ -291,7 +291,7 @@ export function Puzzle() {
       try {
         const { createBots } = await import("@/lib/bots");
         if (gone) return;
-        models = createBots(stage.current!, robots.length);
+        models = createBots(stage.current!, agents.length);
         models.resize(w, h);
       } catch {
         models = null;
@@ -368,22 +368,22 @@ export function Puzzle() {
   const says = (i: number) =>
     verdicts
       .filter(([a]) => a === i)
-      .map(([, b, bad]) => `${robots[b]} ${bad ? "is broken" : "works"}`)
+      .map(([, b, bad]) => `${agents[b]} ${bad ? "is broken" : "works"}`)
       .join(", and ");
 
   let title = "Who is broken?";
-  let text = "Each robot has two opinions. Tap one to mark it as broken, tap again to take it back. Or throw them around. They always come back.";
+  let text = "Each agent has two opinions. Tap one to mark it as broken, tap again to take it back. Or throw them around. They always come back.";
   if (mode.kind === "wrong") {
     const [a, b, bad] = verdicts[mode.clash];
     title = "That can't be it.";
-    text = `You say ${robots[a]} works, so ${robots[a]} must be right. But ${robots[a]} says ${robots[b]} ${
+    text = `You say ${agents[a]} works, so ${agents[a]} must be right. But ${agents[a]} says ${agents[b]} ${
       bad ? "is broken" : "works"
-    }, and you ${marked.includes(b) ? "marked" : "didn't mark"} ${robots[b]} as broken. Both can't be true.`;
+    }, and you ${marked.includes(b) ? "marked" : "didn't mark"} ${agents[b]} as broken. Both can't be true.`;
   } else if (mode.kind === "won") {
     title = tries === 1 ? "First try. Are you hiring?" : "You got it.";
-    text = `${list(answer)} are broken. Gus was the most accused robot in the room, and Gus was fine. Counting complaints would have fooled you.`;
+    text = `${list(answer)} are broken. Gus was the most accused agent in the room, and Gus was fine. Counting complaints would have fooled you.`;
   } else if (mode.kind === "proof") {
-    title = ["Here is the trick.", "One robot is safe.", "So believe her.", "And that's everyone."][mode.step];
+    title = ["Here is the trick.", "One agent is safe.", "So believe her.", "And that's everyone."][mode.step];
     text = proof[mode.step].text;
   } else if (full) {
     title = "That's too many.";
@@ -394,10 +394,10 @@ export function Puzzle() {
     <section className="puzzle" id="puzzle" data-mode={mode.kind}>
       <div className="wrap">
         <div className="split-head">
-          <Loose text="Seven robots. Some are lying." />
+          <Loose text="Seven agents. Some are lying." />
           <div className="rules">
             <p>
-              Each robot has judged two others. Robots that work are always right. Broken robots say
+              Each agent has judged two others. Agents that work are always right. Broken agents say
               anything, true or false. <strong>At most three are broken.</strong>
             </p>
             <p className="key">
@@ -412,7 +412,7 @@ export function Puzzle() {
       <div ref={room} className="arena">
         <canvas ref={canvas} aria-hidden="true" />
         <div ref={stage} className="bots" aria-hidden="true" />
-        {robots.map((name, i) => (
+        {agents.map((name, i) => (
           <button
             key={name}
             ref={(el) => {
@@ -439,7 +439,7 @@ export function Puzzle() {
               .filter(([a]) => a === focus)
               .map(([, b, bad]) => (
                 <p key={b} data-bad={bad}>
-                  {robots[b]} {bad ? "is broken" : "works"}
+                  {agents[b]} {bad ? "is broken" : "works"}
                 </p>
               ))}
         </div>

@@ -1,7 +1,6 @@
 import { Loose } from "@/components/Loose";
 import { channels } from "@/content/site";
 import { Icon } from "./Icon";
-import { Terminal } from "./Terminal";
 
 export function SayHi() {
   return (
@@ -19,7 +18,6 @@ export function SayHi() {
             </li>
           ))}
         </ul>
-        <Terminal />
         <p className="signoff">
           Every shape on this site is the same handful of dots, changing their mind about what to be.
         </p>

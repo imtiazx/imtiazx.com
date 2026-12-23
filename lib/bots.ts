@@ -1,4 +1,4 @@
-// The puzzle's robots, modelled in three.js. No model files: every part is a
+// The puzzle's agents, modelled in three.js. No model files: every part is a
 // sphere, a capsule or a patch bent around one.
 
 import {

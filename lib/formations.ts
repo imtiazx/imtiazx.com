@@ -1,10 +1,11 @@
+import { world as shell } from "./world";
 import { BRAIN_UNIT, brain as anatomy } from "./brain";
 
 // Shapes for the point field. Every shape describes the same N points, so the
 // field can glide from any one to the next. Coordinates are roughly -1..1.
 
 export type FormationId =
-  | "prompt"
+  | "world"
   | "distribution"
   | "threshold"
   | "network"
@@ -32,12 +33,12 @@ export interface Formation {
 
 /** Small seeded generator, so every visitor sees the same field. */
 export function rng(seed: number) {
-  let t = seed >>> 0;
+  let a = seed * 7919;
   return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
@@ -67,15 +68,15 @@ function letters(lines: string[], r: () => number, count: number) {
   const size = 96;
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  const font = `700 ${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  const font = `800 ${size}px ${getComputedStyle(document.body).fontFamily}`;
   ctx.font = font;
   const width = Math.max(...lines.map((l) => ctx.measureText(l).width), size);
-  c.width = Math.ceil(width) + 8;
-  c.height = Math.ceil(lines.length * size * 1.12) + 8;
+  c.width = Math.ceil(width) + 24;
+  c.height = Math.ceil(lines.length * size * 1.3) + 8;
   ctx.font = font;
   ctx.textBaseline = "top";
   ctx.textAlign = "center";
-  lines.forEach((l, i) => ctx.fillText(l, c.width / 2, 8 + i * size * 1.12));
+  lines.forEach((l, i) => ctx.fillText(l, c.width / 2, 8 + i * size * 1.3));
   const { data } = ctx.getImageData(0, 0, c.width, c.height);
   const on: number[] = [];
   for (let i = 3; i < data.length; i += 4) if (data[i] > 120) on.push(i >> 2);
@@ -88,90 +89,54 @@ function letters(lines: string[], r: () => number, count: number) {
   return { out, width: c.width, height: c.height };
 }
 
-/** A terminal window, waiting for you. Frame, title bar, prompt and cursor, with real depth. */
-function prompt(n: number): Formation {
+/** Shell, signals and a small galaxy at the heart. The glass itself is drawn by the engine. */
+function world(n: number): Formation {
   const f = blank(n);
   const r = rng(11);
-  const W = 1.16;
-  const H = 0.86;
-  const bar = -H + 0.24;
-  const round = 0.15;
-  const deep = 0.15;
-  /** A walk around the rounded frame. */
-  const edge = (t: number): [number, number] => {
-    const a = W - round;
-    const b = H - round;
-    const arc = (Math.PI / 2) * round;
-    let d = t * (4 * a + 4 * b + 4 * arc);
-    for (const [cx, cy, dx, dy, from] of [
-      [a, -b, 0, 1, 0],
-      [a, b, -1, 0, 1],
-      [-a, b, 0, -1, 2],
-      [-a, -b, 1, 0, 3],
-    ]) {
-      const run = dx ? 2 * a : 2 * b;
-      const ox = dy ? Math.sign(cx) * round : 0;
-      const oy = dx ? Math.sign(cy) * round : 0;
-      if (d < run) return [cx + ox + dx * d, cy + oy + dy * d];
-      d -= run;
-      if (d < arc) {
-        const g = (from * Math.PI) / 2 + d / round;
-        const ex = [a, -a, -a, a][from];
-        const ey = [b, b, -b, -b][from];
-        return [ex + Math.cos(g) * round, ey + Math.sin(g) * round];
-      }
-      d -= arc;
-    }
-    return [a, -H];
-  };
-  const stroke = (ax: number, ay: number, bx: number, by: number, w: number, i: number, tone: number) => {
-    const t = r();
-    const len = Math.hypot(bx - ax, by - ay);
-    const nx = -(by - ay) / len;
-    const ny = (bx - ax) / len;
-    // Most points sit on the surface, so the solid reads clearly from any angle.
-    const face = r();
-    const side = face < 0.4 ? (r() < 0.5 ? -w : w) : (r() * 2 - 1) * w;
-    const z = face < 0.4 ? (r() * 2 - 1) * 0.12 : r() < 0.3 ? 0.12 : -0.12;
-    put(f, i, ax + (bx - ax) * t + nx * side, ay + (by - ay) * t + ny * side, z - 0.16, tone);
-  };
-  // With few points to spend, plain lines draw the window and the points go to the prompt.
-  const thrifty = n < 9000;
-  if (thrifty) {
-    const out: number[] = [-W, bar, -deep, W, bar, -deep];
-    for (const z of [-deep, deep])
-      for (let q = 0; q < 72; q++) out.push(...edge(q / 72), z, ...edge(((q + 1) % 72) / 72), z);
-    f.lines = new Float32Array(out);
-  }
-  const title = n > 9000 ? letters(["imtiaz: ~"], r, Math.floor(n * 0.03)) : null;
-  let used = 0;
+  const { nodes, edges } = shell();
+  const small = n < 9000;
+  const lit = nodes.map(() => r() < 0.13);
   for (let i = 0; i < n; i++) {
     const k = r();
-    if (k < 0.3 && !(thrifty && r() < 0.7)) {
-      const [x, y] = edge(r());
-      const g = r() * 6.2832;
-      const thin = 0.013;
-      const face = r();
-      put(f, i, x + Math.cos(g) * thin, y + Math.sin(g) * thin, face < 0.42 ? -deep : face < 0.7 ? deep : (r() * 2 - 1) * deep);
-    } else if (k > 0.3 && k < 0.35) put(f, i, (r() * 2 - 1) * W, bar + (r() - 0.5) * 0.014, -deep);
-    else if (k > 0.35 && k < 0.4) {
-      const q = Math.sqrt(r()) * 0.052;
-      const g = r() * 6.2832;
-      const which = Math.floor(r() * 3);
-      put(f, i, -W + 0.17 + which * 0.15 + Math.cos(g) * q, -H + 0.125 + Math.sin(g) * q, -deep - 0.02, INK);
-    } else if (k > 0.4 && k < 0.45) put(f, i, (r() * 2 - 1) * W * 0.98, bar + r() * (H - bar) * 0.98, deep, FAINT);
-    else if (title && used < title.out.length / 2) {
-      const s = 0.105 / 96;
-      put(f, i, title.out[used * 2] * s, -H + 0.12 + title.out[used * 2 + 1] * s, -deep - 0.01, INK);
-      used++;
-    } else if (k < 0.63) stroke(-0.76, -0.36, -0.17, 0.115, 0.08, i, INK);
-    else if (k < 0.81) stroke(-0.17, 0.045, -0.76, 0.52, 0.08, i, INK);
-    else stroke(0.04, 0.5, 0.6, 0.5, 0.08, i, BRAND);
+    if (k < 0.27) {
+      // The heart: a tilted spiral, bright in the middle.
+      const q = r() ** 0.75 * 0.5;
+      const a = q * 9 + Math.floor(r() * 3) * 2.094 + gaussian(r) * 0.26;
+      const x = Math.cos(a) * q;
+      const z = Math.sin(a) * q;
+      const y = gaussian(r) * 0.035 * (1.3 - q);
+      put(f, i, x * 0.95 - y * 0.3, y * 0.9 + z * 0.42 + x * 0.2, z * 0.85, q < 0.2 || r() < 0.22 ? BRAND : INK);
+    } else if (k < 0.5) {
+      const v = Math.floor(r() * nodes.length);
+      const m = lit[v] ? 0.02 : 0.011;
+      put(f, i, ...(nodes[v].map((c) => c + gaussian(r) * m) as [number, number, number]), lit[v] ? BRAND : INK);
+    } else if (k < (small ? 0.62 : 0.74)) {
+      const [a, b] = edges[Math.floor(r() * edges.length)];
+      put(f, i, ...(nodes[a].map((c) => c * 1.002) as [number, number, number]), INK);
+      for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = nodes[b][c] - nodes[a][c];
+      f.phase[i] = r();
+    } else if (k < 0.83) {
+      // Thoughts on their way from the heart to the surface.
+      const v = Math.floor(r() * nodes.length);
+      put(f, i, ...(nodes[v].map((c) => c * 0.2 + gaussian(r) * 0.006) as [number, number, number]), BRAND);
+      for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = nodes[v][c] * 0.66;
+      f.phase[i] = (v * 0.37) % 1 + r() * r() * 0.16;
+    } else {
+      // Two thin orbits.
+      const outer = r() < 0.62;
+      const a = r() * 6.2832;
+      const q = (outer ? 1.44 : 1.27) + gaussian(r) * (outer ? 0.022 : 0.007);
+      const x = Math.cos(a) * q;
+      const z = Math.sin(a) * q;
+      const t = outer ? 0.34 : -0.52;
+      put(f, i, x * Math.cos(t), x * Math.sin(t) + z * 0.16 + gaussian(r) * 0.004, z, r() < 0.08 ? BRAND : outer ? FAINT : INK);
+    }
   }
+  if (small) f.lines = new Float32Array(edges.flatMap(([a, b]) => [...nodes[a], ...nodes[b]]));
   return f;
 }
 
-/** Whatever the visitor typed, spelled in dots. */
+/** A word, spelled in dots. */
 let spelled = "hello";
 export function setWord(text: string) {
   spelled = text;
@@ -186,25 +151,17 @@ function word(n: number): Formation {
     if (end >= 0 && (lines[end] + " " + w).length <= 9) lines[end] += ` ${w}`;
     else lines.push(w);
   }
-  lines[lines.length - 1] += "_";
   const { out, width, height } = letters(lines, r, n);
   const s = Math.min(2.35 / width, 1.75 / height);
-  // The cursor is the last glyph, so it is wherever the final underscore landed.
-  const last = lines[lines.length - 1].length;
-  const cell = 96 * 0.6;
-  const cx = (last * cell) / 2 - cell;
-  const cy = height / 2 - 96 * 1.12;
   for (let i = 0; i < n; i++) {
-    const x = out[i * 2];
-    const y = out[i * 2 + 1];
     const z = r() < 0.7 ? -0.1 : (r() * 2 - 1) * 0.1;
-    put(f, i, x * s, y * s, z, x > cx && y > cy + 60 ? BRAND : INK);
+    put(f, i, out[i * 2] * s, out[i * 2 + 1] * s, z, r() < 0.16 ? BRAND : INK);
   }
   return f;
 }
 
 /** Stacks points into columns, the way a dot histogram is drawn. */
-function stack(f: Formation, xs: number[], tones: number[], floor: number, height: number, bins: number) {
+function stack(f: Formation, xs: number[], tones: number[], floor: number, height: number, bins: number, curve: (x: number) => number) {
   const counts = new Array<number>(bins).fill(0);
   const slot = xs.map((x) => Math.min(bins - 1, Math.max(0, Math.floor(((x + 1.15) / 2.3) * bins))));
   slot.forEach((s) => counts[s]++);
@@ -213,12 +170,11 @@ function stack(f: Formation, xs: number[], tones: number[], floor: number, heigh
   const depth = xs.length > 4000 ? 0.34 : 0.16;
   const fill = new Array<number>(bins).fill(0);
   const r = rng(5);
-  // Random heights inside each column, so drawing fewer points thins it evenly.
-  xs.forEach((_, i) => {
+  xs.forEach((x, i) => {
+    // With points to spare, fill the space under the true curve.
+    if (xs.length > 4000) return put(f, i, x, floor - r() * height * curve(x), (r() - 0.5) * depth, tones[i]);
     const s = slot[i];
-    const level = xs.length > 4000 ? r() * counts[s] : fill[s]++;
-    const wide = xs.length > 4000 ? (r() - 0.5) * 0.74 : 0;
-    put(f, i, ((s + 0.5 + wide) / bins) * 2.3 - 1.15, floor - level * step, (r() - 0.5) * depth, tones[i]);
+    put(f, i, ((s + 0.5) / bins) * 2.3 - 1.15, floor - fill[s]++ * step, (r() - 0.5) * depth, tones[i]);
   });
 }
 
@@ -228,7 +184,7 @@ function distribution(n: number): Formation {
   const f = blank(n, [-1.2, 0.72, 0, 1.2, 0.72, 0]);
   const r = rng(21);
   const z = Array.from({ length: n }, () => gaussian(r));
-  stack(f, z.map((v) => v * 0.4), z.map((v) => (Math.abs(v) > 1.96 ? BRAND : INK)), 0.68, 1.5, binsFor(n));
+  stack(f, z.map((v) => v * 0.36), z.map((v) => (Math.abs(v) > 1.96 ? BRAND : INK)), 0.68, 1.42, binsFor(n), (x) => Math.exp(-((x / 0.36) ** 2) / 2));
   return f;
 }
 
@@ -244,7 +200,8 @@ function threshold(n: number): Formation {
     xs.push(x);
     tones.push(good ? INK : x > cut ? BRAND : FAINT);
   }
-  stack(f, xs, tones, 0.68, 1.35, binsFor(n));
+  stack(f, xs, tones, 0.68, 1.35, binsFor(n), (x) =>
+    Math.exp(-(((x - 0.46) / 0.27) ** 2) / 2) + 0.69 * Math.exp(-(((x + 0.42) / 0.26) ** 2) / 2));
   return f;
 }
 
@@ -424,7 +381,7 @@ function galaxy(n: number): Formation {
 }
 
 export const formations: Record<FormationId, (n: number) => Formation> = {
-  prompt,
+  world,
   distribution,
   threshold,
   network,
@@ -437,7 +394,7 @@ export const formations: Record<FormationId, (n: number) => Formation> = {
 
 /** The order shapes appear in. The bus addresses them by position. */
 export const sequence: FormationId[] = [
-  "prompt",
+  "world",
   "distribution",
   "threshold",
   "network",
@@ -445,13 +402,11 @@ export const sequence: FormationId[] = [
   "cubesA",
   "cubesB",
   "galaxy",
-  "prompt",
   "word",
 ];
 export const GALAXY = 7;
 export const BRAIN = 4;
-export const FINALE = 8;
-export const WORD = 9;
+export const WORLD = 0;
+export const WORD = 8;
 /** Shapes that are solid objects may turn freely. Charts drift back to face you. */
 export const solid = (i: number) => (i === 0 || i >= 3) && i !== WORD;
-export const blinks = (i: number) => i === 0 || i === FINALE || i === WORD;

@@ -199,12 +199,27 @@ export function startLoose(settled: (seconds: number) => void) {
     document.documentElement.classList.remove("grabbing");
     sound.tap();
   };
+  // When the world breaks, so does the word for it.
+  const burst = () => {
+    for (const h of visible) {
+      if (h.tagName !== "H1") continue;
+      for (const l of h.querySelectorAll<HTMLElement>('[data-word^="break"] .ltr')) {
+        const p = piece(l);
+        p.vx += 60 + Math.random() * 190;
+        p.vy += (Math.random() - 0.5) * 420;
+        p.vr += (Math.random() - 0.5) * 420;
+        awake.add(p);
+      }
+    }
+    if (awake.size) wake();
+  };
   const forget = () => heads.clear();
   find();
   addEventListener("pointermove", move, { passive: true });
   addEventListener("pointerdown", down);
   addEventListener("pointerup", up);
   addEventListener("pointercancel", up);
+  addEventListener("burst", burst);
   addEventListener("resize", forget);
   document.fonts?.ready.then(forget);
   return () => {
@@ -213,6 +228,7 @@ export function startLoose(settled: (seconds: number) => void) {
     removeEventListener("pointerdown", down);
     removeEventListener("pointerup", up);
     removeEventListener("pointercancel", up);
+    removeEventListener("burst", burst);
     removeEventListener("resize", forget);
   };
 }
