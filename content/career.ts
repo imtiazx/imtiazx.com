@@ -11,14 +11,6 @@ export interface Chapter {
 export const summary =
   "Data and AI consultant with five years at Accenture and a master’s in statistics. I lead generative AI work from the first business case to a system people use: agents that operate inside engineering platforms, evaluation that shows whether they can be trusted, and governance that holds up in review. Equally comfortable in a steering meeting and in the code.";
 
-/** The four numbers worth remembering. Also in the points below, with context. */
-export const impact = [
-  { value: "75%", label: "less manual effort on telecom network planning, from 600 person-days to 150" },
-  { value: "1,500+", label: "planning errors prevented each year across fiber projects" },
-  { value: "100+", label: "machine learning and generative AI systems assessed for risk" },
-  { value: "25+", label: "internal studies published on how large language models behave" },
-];
-
 export const chapters: Chapter[] = [
   {
     years: "2026 to now",
@@ -45,8 +37,8 @@ export const chapters: Chapter[] = [
     years: "2024 to 2025",
     title: "Multimodal validation for telecom networks",
     points: [
-      "Designed and deployed a system that checks written site surveys against photos of the same site, before errors reach the build.",
-      "Cut manual engineering effort by 75%, from 600 to 150 person-days, and prevented more than 1,500 planning errors a year.",
+      "Designed and deployed a system that checks written site surveys against photos of the same site.",
+      "Took most of the manual checking out of network planning, and stopped errors before they reached the field.",
     ],
     tools: "Multimodal LLMs, computer vision, validation pipelines, Python",
   },
