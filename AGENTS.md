@@ -34,6 +34,12 @@ if the joke is removed. The resume stays straight.
 - Menu labels and roles are one word each.
 - The story: he breaks the world at the top, human hands hold it at the bottom.
   Dots are people, mesh is machines. Keep the words few.
+- The headline comes first. The opening shape stays smaller and quieter than it.
+- What the hands hold is intelligence, so it keeps changing shape (`lib/minds.ts`,
+  written twice, GLSL and TypeScript: keep them the same).
+- The type grows on big monitors. `column()` in `lib/cosmos/bus.ts` must match
+  the rule at the top of `app/globals.css`.
+- Nothing that is only navigation stays on screen while the visitor is still.
 - No labels in the opening. The moons have to explain themselves.
 - Every page says where you are (`data-stop`) and where to go next (`NextStop`).
 - Two columns line up everywhere: use `--halves`.
@@ -74,6 +80,8 @@ if the joke is removed. The resume stays straight.
 
 ## Gotchas
 
+- Files in `/models` and `/fonts` are cached for a year. Changing one? Raise the
+  `?v=` where it is loaded, or visitors keep the old one.
 - `.panels` must stay flex. Sticky children of a grid only stick in their row.
 - `PanelStack` scrolls covered panels back into view on keyboard focus.
 - Changing the puzzle? `npm run check` proves it still has one answer.

@@ -75,6 +75,7 @@ Images are resized ahead of time. Save two WebP files named
 | `lib/formations.ts` | The shapes the dots can take |
 | `lib/world.ts` | The opening shape, and the timing of its build and break |
 | `lib/bodies.ts` | The eight moons: neural network, blockchain, shield, lens, gear, terminal, fork and chip |
+| `lib/minds.ts` | What the hands hold: six shapes it moves between |
 | `lib/hands.ts` | The two hands at the end of every page |
 | `lib/cosmos/` | The engine: three.js, the 2D fallback, and the state they share |
 | `lib/loose.ts` | The spring physics for headlines, buttons and everything else |
