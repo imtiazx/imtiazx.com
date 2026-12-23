@@ -4,12 +4,36 @@ export interface Experiment {
   when: string;
   body: string[];
   note?: string;
+  /** Plays a film from content/films.ts across the full width. */
+  film?: string;
   media?:
     | { kind: "image"; src: string; widths: [number, number]; width: number; height: number; alt: string }
     | { kind: "video"; src: string; poster: string; width: number; height: number; alt: string };
 }
 
 export const experiments: Experiment[] = [
+  {
+    id: "printline",
+    title: "Printline",
+    when: "In development, 2026",
+    body: [
+      "One number can move a market in seconds. In November, US core inflation landed exactly on forecast. Fifty minutes later, gold and Bitcoin were both down more than 0.8%.",
+      "Printline replays that release minute by minute, then lets you ask what a different number would have done.",
+    ],
+    note: "A hobby project, first shown in the MEXC TradFi Hub content campaign. The November replay uses real prices. Current prices are demo and the what-if is simulated. Not financial advice.",
+    film: "printline",
+  },
+  {
+    id: "altseason",
+    title: "Altseason",
+    when: "Personal research, December 2026",
+    body: [
+      "A viral chart said altcoins were having their moment. So I checked 99 of the biggest ones over 90 days. 88 had lost money.",
+      "59 of them still beat Bitcoin, mostly by falling less. Same data, very different headline.",
+    ],
+    note: "Data as of 22 December 2026, from CoinMarketCap, CoinGecko, DefiLlama and others named in the film. Not financial advice.",
+    film: "altseason",
+  },
   {
     id: "pre-prompt",
     title: "Pre-Prompt",
