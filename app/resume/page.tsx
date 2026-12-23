@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BrandIcon, Icon } from "@/components/Icon";
 import { PrintButton } from "@/components/PrintButton";
-import { beyond, chapters, education, impact, skills, summary } from "@/content/career";
+import { beyond, chapters, education, skills, summary } from "@/content/career";
 import { awards, standings } from "@/content/record";
 import { channels, site } from "@/content/site";
 import { work } from "@/content/work";
@@ -55,15 +55,6 @@ export default function Resume() {
           <p className="cv-summary">{summary}</p>
           <PrintButton />
         </header>
-
-        <dl className="cv-impact">
-          {impact.map((i) => (
-            <div key={i.value}>
-              <dt>{i.label}</dt>
-              <dd>{i.value}</dd>
-            </div>
-          ))}
-        </dl>
 
         <section data-stop="Experience">
           <h2>Experience</h2>

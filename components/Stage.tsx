@@ -12,6 +12,7 @@ const STEPS = roles.length + 2; // the opening, one per role, then the galaxy
 
 export function Stage() {
   const wrap = useRef<HTMLElement>(null);
+  const word = useRef<HTMLParagraphElement>(null);
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -25,6 +26,8 @@ export function Stage() {
       const box = el.getBoundingClientRect();
       const room = el.offsetHeight - innerHeight;
       const p = Math.min(1, Math.max(0, -box.top / room)) * (STEPS - 1);
+      // The name under each shape stretches as you move through its step.
+      word.current!.style.setProperty("--pull", Math.min(1, Math.max(0, p - Math.round(p) + 0.5)).toFixed(3));
       const i = Math.floor(p);
       // Hold each shape for a while, then change quickly between steps.
       const eased = i + Math.min(1, Math.max(0, (p - i - 0.26) / 0.48));
@@ -102,13 +105,9 @@ export function Stage() {
           <Loose text={zoomOut.line} />
           <p className="lead">{zoomOut.body}</p>
         </div>
-        <div className="rail" data-on={active > 0 && active < STEPS - 1} role="group" aria-label="What I do">
-          {roles.map((r, i) => (
-            <button key={r.id} type="button" aria-pressed={active === i + 1} onClick={() => go(i + 1)}>
-              {r.role}
-            </button>
-          ))}
-        </div>
+        <p ref={word} className="plate" data-on={active > 0 && active < STEPS - 1} aria-hidden="true">
+          {roles[Math.min(roles.length, Math.max(1, active)) - 1].role}
+        </p>
         <div className="wrap stage-foot">
           <button type="button" className="next" onClick={() => go(active + 1)}>
             <Icon name="down" />
