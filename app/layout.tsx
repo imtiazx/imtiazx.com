@@ -6,6 +6,7 @@ import { Cosmos } from "@/components/Cosmos";
 import { GlideArrival } from "@/components/GlideLink";
 import { Nav } from "@/components/Nav";
 import { Physics } from "@/components/Physics";
+import { TabTitle } from "@/components/TabTitle";
 import { channels, site } from "@/content/site";
 import "./globals.css";
 
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
   title: { default: site.title, template: "%s | imtiazx" },
   description: site.description,
   alternates: { canonical: "./" },
-  openGraph: { type: "website", siteName: "imtiazx", url: site.url, title: site.title, description: site.description },
+  openGraph: { type: "website", siteName: "imtiazx", url: site.url, title: site.shared, description: site.description },
   twitter: { card: "summary_large_image", creator: "@Web3Gen0" },
 };
 
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <Closing />
         <Physics />
+        <TabTitle />
         <GlideArrival />
       </body>
     </html>

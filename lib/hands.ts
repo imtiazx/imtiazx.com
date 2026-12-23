@@ -62,3 +62,14 @@ export function loadHands() {
     .catch(() => null);
   return loading;
 }
+
+/** The ten fingertips while the hands are together. Thumb to little finger, left then right. */
+export const TIPS = [-1, 1].flatMap((side) =>
+  [
+    [0.025, -0.798, 0.304],
+    [0.326, -0.759, 0.662],
+    [0.499, -0.643, 0.637],
+    [0.615, -0.463, 0.496],
+    [0.65, -0.292, 0.371],
+  ].map(([x, y, z]): [number, number, number] => [-(x + WRIST[0]) * side, y + WRIST[1], z + WRIST[2]]),
+);

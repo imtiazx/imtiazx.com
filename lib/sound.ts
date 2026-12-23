@@ -73,6 +73,7 @@ export const sound = {
   toggle() {
     if (!ctx) build();
     on = !on;
+    if (on) dispatchEvent(new Event("music"));
     void ctx!.resume();
     master.gain.cancelScheduledValues(ctx!.currentTime);
     master.gain.setTargetAtTime(on ? 0.55 : 0, ctx!.currentTime, on ? 0.6 : 0.12);
@@ -90,6 +91,12 @@ export const sound = {
     const chord = CHORDS[i % CHORDS.length];
     voices.forEach((v, k) => v.frequency.setTargetAtTime(chord[k >> 1], ctx!.currentTime, 0.35));
     pluck(chord[3] * 2);
+  },
+  /** Ten strings, ten notes that can't clash. */
+  string: (i: number, hard = 1) => pluck([220, 277.18, 329.63, 369.99, 440, 880, 739.99, 659.26, 554.37, 493.88][i], 1.3, 0.05 + hard * 0.08),
+  bang(power: number) {
+    pluck(55, 1.6, 0.3 * Math.min(1, power + 0.3));
+    [110, 164.81, 220, 329.63, 440].forEach((f, i) => setTimeout(() => pluck(f, 1.2, 0.07 * power + 0.03), i * 45));
   },
   tap: () => pluck(659.26, 0.4, 0.09),
   right: () => [523.25, 659.26, 783.99, 1046.5].forEach((f, i) => setTimeout(() => pluck(f), i * 110)),

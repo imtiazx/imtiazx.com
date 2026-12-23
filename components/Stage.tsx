@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { roles, zoomOut } from "@/content/roles";
+import { headline } from "@/content/site";
 import { GALAXY, REACH } from "@/lib/formations";
 import { BEHIND, bus, places } from "@/lib/cosmos/bus";
 import { sound } from "@/lib/sound";
+import { Headline } from "./Headline";
 import { Icon } from "./Icon";
 import { Loose } from "./Loose";
 
@@ -87,11 +89,8 @@ export function Stage() {
       <div className="stage-pin">
         <div className="wrap stage-grid">
           <div className="stage-copy" data-active={active === 0}>
-            <Loose as="h1" text="I build AI. Then I try to break it." />
-            <p className="lead">
-              Imtiaz here. By day I build multi-agent systems for engineers. By night I make things
-              like this.
-            </p>
+            <Headline />
+            <p className="lead">{headline.under}</p>
           </div>
           {roles.map((r, i) => (
             <div key={r.id} className="stage-copy" data-active={active === i + 1}>

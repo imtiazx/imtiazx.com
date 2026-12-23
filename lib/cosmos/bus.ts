@@ -19,7 +19,7 @@ export const places = {
   /** The opening. Second to the headline, on purpose. */
   hero: ((w, h) =>
     w >= 900
-      ? { x: w * 0.5 + column(w) * 0.235, y: h * 0.51, scale: Math.min(column(w) * 0.118, h * 0.21) }
+      ? { x: w * 0.5 + column(w) * 0.262, y: h * 0.51, scale: Math.min(column(w) * 0.118, h * 0.21) }
       : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.23, h * 0.125) }) as Place,
   /** Filling the screen. */
   wide: ((w, h) => ({ x: w * 0.5, y: h * 0.42, scale: Math.max(w * 0.42, h * 0.46) })) as Place,

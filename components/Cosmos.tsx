@@ -107,6 +107,7 @@ export function Cosmos() {
       if (!engine || e.button !== 0 || !free(e.target) || engine.distance(e.clientX, e.clientY) > 1.35) return;
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
       engine.hold(true);
+      engine.press(true);
       document.documentElement.classList.add("grabbing");
     };
     const onMove = (e: PointerEvent) => {
@@ -129,7 +130,8 @@ export function Cosmos() {
     const onUp = (e: PointerEvent) => {
       if (!down) return;
       engine?.hold(false);
-      if (down.moved < 6) {
+      engine?.press(e.type === "pointercancel" ? null : false);
+      if (down.moved < 6 && e.type !== "pointercancel") {
         // Break the world and the page goes with it. Break a moon and only it does.
         const broke = engine?.pulse(e.clientX, e.clientY);
         if (broke === "world") mess();
@@ -138,6 +140,13 @@ export function Cosmos() {
       down = null;
       document.documentElement.classList.remove("grabbing");
     };
+    // Let go after a long squeeze and the page goes too.
+    const onBang = (e: Event) => {
+      const power = (e as CustomEvent<number>).detail;
+      bus.warp = power * 1.4;
+      if (power > 1.05) mess();
+    };
+    addEventListener("bang", onBang);
     const onLeave = () => engine?.pointer(-9999, 0);
     addEventListener("pointerdown", onDown);
     addEventListener("pointermove", onMove, { passive: true });
@@ -158,6 +167,7 @@ export function Cosmos() {
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);
+      removeEventListener("bang", onBang);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       theme.disconnect();
       scheme.removeEventListener("change", again);

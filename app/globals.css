@@ -793,7 +793,8 @@ p > .text-link {
 @media (min-width: 900px) {
   /* Three short lines, clear of the world beside them. */
   .stage-copy h1 {
-    max-width: 6.4em;
+    max-width: 7.3em;
+    font-size: clamp(3.3rem, 6.5vw, 6.4rem);
   }
   .stage-copy:first-child .lead {
     max-width: 21em;
@@ -1630,6 +1631,61 @@ p > .text-link {
   order: -1;
   height: min(58svh, 27rem);
   pointer-events: none;
+}
+.hands {
+  position: relative;
+}
+/* Sits in the gap between the wrists. */
+.act {
+  position: absolute;
+  left: 50%;
+  bottom: -0.75rem;
+  display: grid;
+  justify-items: center;
+  width: min(13rem, 46%);
+  text-align: center;
+  text-wrap: balance;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+.act[data-on="true"] {
+  opacity: 1;
+}
+.act p {
+  display: grid;
+  gap: 0.3rem;
+}
+.act p:first-child {
+  animation: act-in 0.9s var(--ease);
+}
+.act strong {
+  font-size: 1.25rem;
+  font-weight: 260;
+  font-stretch: 118%;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  line-height: 1.2;
+}
+.act span,
+.act-hint {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.act .act-hint {
+  margin-top: 0.4rem;
+  color: var(--brand-text);
+  transition: opacity 0.5s;
+}
+.act-hint[data-on="false"] {
+  opacity: 0;
+}
+@keyframes act-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
 }
 .closing-invite {
   margin-top: clamp(1.5rem, 3vw, 2.5rem);

@@ -69,8 +69,6 @@ export function world(): World {
 
 /** Seconds: whole, straining, burst, drifting open, rebuilding. */
 const WHOLE = 5.6;
-/** In good hands it stays whole for much longer. */
-const HELD = 13;
 const STRAIN = 1;
 const OPEN = 0.95;
 const DRIFT = 1.5;
@@ -79,7 +77,6 @@ const MEND = 2.3;
 /** Runs the build and break cycle. `burst` is 0 when whole and 1 when fully open. */
 export function createCycle() {
   let t = -1.6;
-  let calm = false;
   const hit = [0, 0, -1];
   const aim = () => {
     // Always crack somewhere on the side that faces the visitor.
@@ -97,23 +94,15 @@ export function createCycle() {
     strain: 0,
     /** Skip straight to the breaking part. */
     now() {
-      const open = (calm ? HELD : WHOLE) + STRAIN;
-      if (t < open) t = open - 0.05;
-    },
-    /** Hands take over: start in pieces, then put it back together. Or let go again. */
-    hold(on: boolean) {
-      if (calm === on) return;
-      calm = on;
-      t = on ? HELD + STRAIN + OPEN + DRIFT * 0.6 : -0.8;
+      if (t < WHOLE + STRAIN) t = WHOLE + STRAIN - 0.05;
     },
     step(dt: number, on: boolean) {
-      const whole = calm ? HELD : WHOLE;
       const was = t;
-      if (on || t > whole) t += dt;
+      if (on || t > WHOLE) t += dt;
       else t = Math.min(t, 0);
-      const open = whole + STRAIN;
-      if (was < whole && t >= whole) aim();
-      if (was < open && t >= open && on && !calm) dispatchEvent(new Event("burst"));
+      const open = WHOLE + STRAIN;
+      if (was < WHOLE && t >= WHOLE) aim();
+      if (was < open && t >= open && on) dispatchEvent(new Event("burst"));
       const a = t - open;
       if (a < 0) this.burst = 0;
       else if (a < OPEN) this.burst = 1 - (1 - a / OPEN) ** 4;

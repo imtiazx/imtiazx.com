@@ -1,5 +1,6 @@
 import { Loose } from "@/components/Loose";
 import type { Metadata } from "next";
+import { ArtVideo } from "@/components/ArtVideo";
 import { FilmCut } from "@/components/FilmCut";
 import { GlideLink } from "@/components/GlideLink";
 import { NextStop } from "@/components/NextStop";
@@ -46,7 +47,7 @@ export default function Lab() {
             {e.film && <FilmCut id={e.film} />}
             {e.media?.kind === "image" && <Picture {...e.media} sizes="(min-width: 900px) 55vw, 92vw" />}
             {e.media?.kind === "video" && (
-              <video
+              <ArtVideo
                 src={e.media.src}
                 poster={e.media.poster}
                 width={e.media.width}

@@ -35,8 +35,11 @@ if the joke is removed. The resume stays straight.
 - The story: he breaks the world at the top, human hands hold it at the bottom.
   Dots are people, mesh is machines. Keep the words few.
 - The headline comes first. The opening shape stays smaller and quieter than it.
-- What the hands hold is intelligence, so it keeps changing shape (`lib/minds.ts`,
-  written twice, GLSL and TypeScript: keep them the same).
+- What the hands hold is a story, told by `lib/story.ts` with shapes from `lib/acts.ts`.
+  The route stops at `HOLD`; the engines swap in the current act themselves.
+- The number in the headline goes up with every `burst`. It starts at 1,729 on purpose.
+- One film at a time: every `<video>` takes a seat in `lib/screen.ts`, except the
+  silent home reel, which has one screen of its own.
 - The type grows on big monitors. `column()` in `lib/cosmos/bus.ts` must match
   the rule at the top of `app/globals.css`.
 - Nothing that is only navigation stays on screen while the visitor is still.
