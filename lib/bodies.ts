@@ -4,10 +4,10 @@
 
 import { ball } from "./world";
 
-type P = [number, number, number];
+export type P = [number, number, number];
 
 /** A shape being put together, triangle by triangle. `tone` 1 is the orange part. */
-class Kit {
+export class Kit {
   tris: number[] = [];
   tones: number[] = [];
   /** Plain lines, then orange ones. */
@@ -63,7 +63,7 @@ class Kit {
   }
 }
 
-const circle = (n: number, r: number, turn = 0): [number, number][] =>
+export const circle = (n: number, r: number, turn = 0): [number, number][] =>
   Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.28319 + turn) * r, Math.sin((i / n) * 6.28319 + turn) * r]);
 
 /** Engineering, the day job. */
@@ -155,11 +155,11 @@ const fork = (k: Kit) => {
 };
 
 /** Technology, in general. */
-const chip = (k: Kit) => {
+export const chip = (k: Kit, pins = 4) => {
   k.box([0, 0, 0], [1.26, 1.26, 0.2]);
   k.box([0, 0, -0.16], [0.62, 0.62, 0.14], 1);
-  for (let i = 0; i < 4; i++) {
-    const t = -0.45 + i * 0.3;
+  for (let i = 0; i < pins; i++) {
+    const t = pins === 4 ? -0.45 + i * 0.3 : -0.475 + (i * 0.95) / (pins - 1);
     for (const s of [-1, 1]) {
       k.box([t, s * 0.8, 0], [0.11, 0.34, 0.08]);
       k.box([s * 0.8, t, 0], [0.34, 0.11, 0.08]);

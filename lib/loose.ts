@@ -203,7 +203,7 @@ export function startLoose(settled: (seconds: number) => void) {
   const burst = () => {
     for (const h of visible) {
       if (h.tagName !== "H1") continue;
-      for (const l of h.querySelectorAll<HTMLElement>('[data-word^="break"] .ltr')) {
+      for (const l of h.querySelectorAll<HTMLElement>('[data-word^="broke"] .ltr')) {
         const p = piece(l);
         p.vx += 60 + Math.random() * 190;
         p.vy += (Math.random() - 0.5) * 420;

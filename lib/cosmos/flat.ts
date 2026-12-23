@@ -3,9 +3,10 @@
 
 import { BODIES, bodies, createSatellites } from "@/lib/bodies";
 import { loadBrain } from "@/lib/brain";
-import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { ACTS, MIND, act, forget } from "@/lib/acts";
+import { BRAIN, CARRIED, HOLD, LAST, REACH, WORLD, build, rng, sequence, solid, type Formation } from "@/lib/formations";
 import { ORB, loadHands } from "@/lib/hands";
-import { createMind } from "@/lib/minds";
+import { createStory } from "@/lib/story";
 import { createCycle, flown } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
@@ -27,7 +28,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   const cache = new Map<string, Formation>();
   const get = (i: number) => {
     const id = sequence[Math.min(i, sequence.length - 1)];
-    if (!cache.has(id)) cache.set(id, formations[id](N));
+    if (!cache.has(id)) cache.set(id, build(id, N));
     return cache.get(id)!;
   };
   const r = rng(99);
@@ -60,12 +61,20 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   let wasX = -9999;
   let vx = 0;
   const cycle = createCycle();
-  const mind = createMind();
+  const story = createStory();
   let eye = { angle: 0, cp: 1, sp: 0 };
   let gone = false;
   const later = setTimeout(() => {
-    void loadBrain().then((m) => m && !gone && cache.delete(sequence[BRAIN]));
-    void loadHands().then((m) => m && !gone && [REACH, HOLD].forEach((i) => cache.delete(sequence[i])));
+    void loadBrain().then((m) => {
+      if (!m || gone) return;
+      forget(MIND);
+      story.retie();
+      cache.delete(sequence[BRAIN]);
+      cache.delete(sequence[HOLD + MIND]);
+    });
+    void loadHands().then((m) => {
+      if (m && !gone) for (let i = REACH; i < HOLD + ACTS; i++) cache.delete(sequence[i]);
+    });
   }, 1200);
   let presence = 0;
   let intro = still ? 1 : 0;
@@ -104,7 +113,12 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
     intro = Math.min(1, intro + dt / 2);
-    const { a, b, mix } = route.step(dt, still, LAST);
+    const way = route.step(dt, still, LAST);
+    const together = way.a === REACH && way.b === HOLD && way.mix > 0.99;
+    // The route only knows "together". Which act that is, the story decides.
+    const a = together ? HOLD + story.a : way.a;
+    const b = together ? HOLD + story.b : way.b === HOLD ? HOLD + story.a : way.b;
+    const mix = together ? story.mix : way.mix;
     const goal = bus.place(w, h);
     spot.x += (goal.x - spot.x) * ease(4);
     pin = goal.pin ? Math.min(60, pin + dt * 40) : 4;
@@ -151,13 +165,16 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const sp = Math.sin(pitch);
     const time = clock * 0.14;
     eye = { angle, cp, sp };
-    cycle.hold(near >= REACH);
-    if (!still) cycle.step(dt, (near >= REACH || (near === WORLD && route.rest() > 0.9)) && presence > 0.6);
-    const orb = a === WORLD ? { x: 0, y: 0, z: 0, r: 1 } : ORB;
-    if (!still) mind.step(dt, near >= REACH);
-    const thinking = a >= REACH;
-    const spread = thinking ? 0.55 : 0.62;
-    const wa = thinking || (a === WORLD && cycle.burst > 0);
+    if (!still) cycle.step(dt, near === WORLD && route.rest() > 0.9 && presence > 0.6);
+    const wa = a === WORLD && cycle.burst > 0;
+    const project = (x: number, y: number, z: number) => {
+      const p = face(x, y, z);
+      const d = 1 / (1 + p[2] * 0.3);
+      return [spot.x + p[0] * spot.scale * d, spot.y + p[1] * spot.scale * d, d];
+    };
+    if (near >= REACH) story.step(dt, together && presence > 0.5, { project, px, py, vx, vy: 0, still });
+    const M = story.at;
+    const fling = story.fling * story.power;
     vx += ((px > -999 && wasX > -999 ? (px - wasX) / Math.max(dt, 0.008) : 0) - vx) * 0.4;
     wasX = px;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -180,22 +197,30 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       const ax = along(A, j, fa);
       const ay = along(A, j + 1, fa);
       const az = along(A, j + 2, fa);
-      let x = ax + (along(B, j, fb) - ax) * e + (rand[i * 4 + 1] - 0.5) * arc;
-      let y = ay + (along(B, j + 1, fb) - ay) * e + (rand[i * 4 + 2] - 0.5) * arc;
-      let z = az + (along(B, j + 2, fb) - az) * e + (rand[i * 4 + 3] - 0.5) * arc;
+      const bx = along(B, j, fb);
+      const by = along(B, j + 1, fb);
+      const bz = along(B, j + 2, fb);
+      const carried = A.tone[i] >= CARRIED && B.tone[i] >= CARRIED;
+      // Dots that are already home don't scatter on the way.
+      const busy = arc * Math.min(1, Math.hypot(ax - bx, ay - by, az - bz) * 5) * (carried ? 0.34 : 1);
+      let x = ax + (bx - ax) * e + (rand[i * 4 + 1] - 0.5) * busy;
+      let y = ay + (by - ay) * e + (rand[i * 4 + 2] - 0.5) * busy;
+      let z = az + (bz - az) * e + (rand[i * 4 + 3] - 0.5) * busy;
+      if (carried) {
+        const [u, v, q] = [x, y, z];
+        const f = (n: number) => ((rand[i * 4 + n] - 0.5) * 2.6) ** 3 * fling * 0.6;
+        x = M[0] * u + M[4] * v + M[8] * q + M[12] + f(1);
+        y = M[1] * u + M[5] * v + M[9] * q + M[13] + f(2);
+        z = M[2] * u + M[6] * v + M[10] * q + M[14] + f(3);
+      }
       if (wa) {
-        const [u, v, q] = [(x - orb.x) / orb.r, (y - orb.y) / orb.r, (z - orb.z) / orb.r];
-        const l = Math.hypot(u, v, q);
-        const skin = l > 0.93 && l < 1.09;
-        const o = skin && cycle.burst > 0 ? burstAt(u / l, v / l, q / l) * (0.16 + rand[i * 4 + 1] * 0.62) * spread : 0;
-        // What drifts up from the palms eases into the new shape. The rest snaps to it.
-        const moving = A.flow[j] !== 0;
-        const into = !thinking || l > 1.7 ? 0 : moving ? Math.min(1, Math.max(0, (1.7 - l) / 0.65)) : l < 1.1 ? 1 : 0;
-        const [mu, mv, mq] = into > 0 ? mind.at(u, v, q) : [u, v, q];
-        const much = into || (o ? 1 : 0);
-        x += (mu * (1 + o) - u) * orb.r * much;
-        y += (mv * (1 + o) - v) * orb.r * much;
-        z += (mq * (1 + o) - q) * orb.r * much;
+        const l = Math.hypot(x, y, z);
+        if (l > 0.93 && l < 1.09) {
+          const o = 1 + burstAt(x / l, y / l, z / l) * (0.16 + rand[i * 4 + 1] * 0.62) * 0.62;
+          x *= o;
+          y *= o;
+          z *= o;
+        }
       }
       if (enter < 1) {
         x += ((rand[i * 4 + 1] - 0.5) * 6 - x) * (1 - enter);
@@ -216,7 +241,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       const dx = sx + push[k] - px;
       const dy = sy + push[k + 1] - py;
       const m = dx * dx + dy * dy;
-      if (m < 8100 && m > 0.01) {
+      if (m < 8100 && m > 0.01 && (near < REACH || story.squeeze < 0.2)) {
         const q = Math.sqrt(m);
         const f = ((1 - q / 90) * 150 * dt) / q;
         push[k + 2] += dx * f;
@@ -232,19 +257,12 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     }
 
     const { lines } = get(near);
-    const part = (a >= REACH ? 1 : route.rest()) * presence * intro;
+    const part = (way.a >= REACH ? 1 : route.rest()) * presence * intro;
     if (lines.length && part > 0.02) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const at2 = (q: number): [number, number] => {
-        let [x, y, z] = [lines[q], lines[q + 1], lines[q + 2]];
-        if (near >= REACH) {
-          const [u, v, t] = [(x - ORB.x) / ORB.r, (y - ORB.y) / ORB.r, (z - ORB.z) / ORB.r];
-          if (Math.hypot(u, v, t) < 1.05) {
-            const p = mind.at(u, v, t);
-            [x, y, z] = [ORB.x + p[0] * ORB.r, ORB.y + p[1] * ORB.r, ORB.z + p[2] * ORB.r];
-          }
-        }
+        const [x, y, z] = [lines[q], lines[q + 1], lines[q + 2]];
         const rx = x * cos + z * sin;
         const z0 = z * cos - x * sin;
         const ry = y * cp - z0 * sp;
@@ -252,8 +270,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         return [spot.x + rx * spot.scale * d, spot.y + ry * spot.scale * d];
       };
       ctx.globalAlpha =
-        part *
-        (near === 3 ? 0.25 : near === BRAIN ? 0.34 : near === WORLD || near >= REACH ? 0.3 * (1 - cycle.burst * 0.8) : 0.5);
+        part * (near === 3 ? 0.25 : near === BRAIN ? 0.34 : near === WORLD ? 0.3 * (1 - cycle.burst) : near >= REACH ? 0.4 : 0.5);
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -272,13 +289,56 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       ctx.fillStyle = kind === 1 ? brand : kind === 2 ? faint : ink;
       ctx.globalAlpha = presence * (kind === 3 ? 0.26 : 1);
       for (let i = 0; i < N; i++) {
-        if (tone[i] !== kind) continue;
+        if ((tone[i] & 7) !== kind) continue;
         const s = dot * out[i * 3 + 2];
         ctx.fillRect(out[i * 3] - s / 2, out[i * 3 + 1] - s / 2, s, s);
       }
     }
+    if (near >= REACH && part > 0.02) drawHeld(project, part, together);
     if (near === WORLD && part > 0.02) drawMoons(dt, part);
     ctx.globalAlpha = 1;
+  };
+
+  /** The wires of the current act, and the ten strings it hangs from. */
+  const drawHeld = (project: (x: number, y: number, z: number) => number[], part: number, together: boolean) => {
+    const M = story.at;
+    ctx.lineWidth = 1.1;
+    for (const [i, share] of [
+      [story.a, 1 - story.mix],
+      [story.b, story.a === story.b ? 0 : story.mix],
+    ]) {
+      if (share < 0.02) continue;
+      // The mind borrows its folds from the big brain further up the page.
+      const wires = i === MIND ? [get(BRAIN).lines] : act(i).edges;
+      wires.forEach((e: ArrayLike<number>, tone: number) => {
+        ctx.strokeStyle = tone ? brand : ink;
+        ctx.globalAlpha = part * share * (i === MIND ? 0.3 : tone ? 0.75 : 0.42) * (1 - Math.min(1, story.fling * 1.2));
+        ctx.beginPath();
+        for (let q = 0; q < e.length; q += 3) {
+          const [x, y, z] = [ORB.x + e[q] * ORB.r, ORB.y + e[q + 1] * ORB.r, ORB.z + e[q + 2] * ORB.r];
+          const [sx, sy] = project(
+            M[0] * x + M[4] * y + M[8] * z + M[12],
+            M[1] * x + M[5] * y + M[9] * z + M[13],
+            M[2] * x + M[6] * y + M[10] * z + M[14],
+          );
+          if (q % 6) ctx.lineTo(sx, sy);
+          else ctx.moveTo(sx, sy);
+        }
+        ctx.stroke();
+      });
+    }
+    if (!together) return;
+    const s = story.strings;
+    ctx.lineWidth = 1;
+    for (let q = 0; q < s.length; q += 6) {
+      const glow = (s[q + 2] + s[q + 5]) / 2;
+      ctx.strokeStyle = glow > 0.35 ? brand : ink;
+      ctx.globalAlpha = part * (0.4 + glow * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(s[q], s[q + 1]);
+      ctx.lineTo(s[q + 3], s[q + 4]);
+      ctx.stroke();
+    }
   };
 
   const drawMoons = (dt: number, part: number) => {
@@ -347,6 +407,11 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       idle = 0;
       if (on) spinX = spinY = 0;
     },
+    press(on) {
+      if (route.near() < REACH) return;
+      if (on === null) story.release();
+      else story.press(on);
+    },
     drag(dx, dy, dt) {
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spinX = spinX * 0.5 - dx * k * 0.58;
@@ -360,10 +425,11 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         moons.smash(i);
         return "body";
       }
-      if (near === WORLD || near >= REACH) {
+      if (near === WORLD) {
         cycle.now();
-        return near === WORLD ? "world" : "body";
+        return "world";
       }
+      if (near >= REACH) return "";
       for (let i = 0; i < N; i++) {
         const dx = out[i * 3] - x;
         const dy = out[i * 3 + 1] - y;

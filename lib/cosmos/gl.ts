@@ -25,15 +25,15 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
-  Vector4,
   WebGLRenderTarget,
   WebGLRenderer,
 } from "three";
 import { BRAIN_UNIT, loadBrain } from "@/lib/brain";
 import { BODIES, bodies, createSatellites } from "@/lib/bodies";
-import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
-import { ORB, loadHands } from "@/lib/hands";
-import { createMind, mindGLSL } from "@/lib/minds";
+import { BRAIN, HOLD, LAST, REACH, WORLD, build, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { ACTS, MAX_TRIS, MIND, act, forget } from "@/lib/acts";
+import { ORB, TIPS, loadHands } from "@/lib/hands";
+import { createStory } from "@/lib/story";
 import { createCycle, world } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
@@ -45,7 +45,6 @@ const shared = /* glsl */ `
   uniform mat4 uTurn;
   uniform float uBurst;
   uniform vec3 uHit;
-  uniform float uSpread;
   // A crack starts at uHit and runs around the shell. 0 is whole, 1 has flown.
   float flown(vec3 d) { return smoothstep(0.0, 1.0, uBurst * 1.55 - (1.0 - dot(d, uHit)) * 0.275); }
   // Twist, wobble, turn, then place in pixels. Returns depth in z.
@@ -59,7 +58,6 @@ const shared = /* glsl */ `
     float d = 1.0 / (1.0 + p.z * 0.3);
     return vec3(uCenter + p.xy * uScale * d, d);
   }
-  ${mindGLSL}
   vec4 toClip(vec2 px) {
     return vec4(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0, 0.0, 1.0);
   }
@@ -70,35 +68,50 @@ const shared = /* glsl */ `
 const reading = /* glsl */ `
   uniform highp sampler2D uFrom, uFromFlow, uTo, uToFlow, uRand;
   uniform float uMix, uIntro, uBowA, uBowB;
-  // Center and size of the glass world in each shape. Size 0 means there is none.
-  uniform vec4 uOrbA, uOrbB;
+  // 1 when that shape is the glass world.
+  uniform float uWorldA, uWorldB;
+  // The thing in the hands moves as one object. See lib/story.ts.
+  uniform mat4 uCarry;
+  uniform float uFling;
+  uniform vec3 uTips[10];
+  uniform float uDips[10];
   vec3 along(vec4 spot, vec4 flow, float bow) {
     float t = fract(flow.w + uTime * 0.14);
     vec3 p = spot.xyz + flow.xyz * t;
     return p - (spot.xyz + flow.xyz * 0.5) * bow * 4.0 * t * (1.0 - t) * step(0.0001, dot(flow.xyz, flow.xyz));
   }
   // Dots on the shell leave with the glass they sit on.
-  vec3 leave(vec3 p, vec4 rnd, vec4 orb, float moving) {
-    if (orb.w == 0.0) return p;
-    vec3 q = (p - orb.xyz) / orb.w;
-    float l = length(q);
-    // Only the held one changes shape. What drifts in from the palms eases into it.
-    if (orb.w < 0.9 && l > 0.001) {
-      float in1 = moving > 0.0 ? smoothstep(1.7, 1.05, l) : step(l, 1.1);
-      p = mix(p, orb.xyz + minded(q / l) * l * orb.w, in1);
+  vec3 leave(vec3 p, vec4 rnd, float world) {
+    float l = length(p);
+    if (world < 0.5 || l < 0.93 || l > 1.09) return p;
+    return p + (p / l * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * flown(p / l) * 0.62;
+  }
+  vec3 carried(vec3 p, vec4 rnd) {
+    vec3 far = (rnd.yzw - 0.5) * 2.6;
+    return (uCarry * vec4(p, 1.0)).xyz + far * far * far * uFling * 0.55 + far * uFling * 0.22;
+  }
+  // Fingers dip as they play, and take their dots along.
+  vec3 played(vec3 p) {
+    for (int i = 0; i < 10; i++) {
+      vec3 d = p - uTips[i];
+      p += vec3(0.0, 1.0, -0.3) * uDips[i] * exp(-dot(d, d) * 60.0);
     }
-    if (l < 0.93 || l > 1.09) return p;
-    float b = flown(q / l);
-    vec3 out1 = orb.w < 0.9 ? minded(q / l) : q / l;
-    return p + (out1 * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b * orb.w * uSpread;
+    return p;
   }
   float eased(vec4 rnd) { return smoothstep(0.0, 1.0, clamp((uMix - rnd.x * 0.4) / 0.6, 0.0, 1.0)); }
   vec3 homeOf(ivec2 id, vec4 rnd, float e) {
     vec3 a = along(texelFetch(uFrom, id, 0), texelFetch(uFromFlow, id, 0), uBowA);
     vec3 b = along(texelFetch(uTo, id, 0), texelFetch(uToFlow, id, 0), uBowB);
-    a = leave(a, rnd, uOrbA, dot(texelFetch(uFromFlow, id, 0).xyz, vec3(1.0)) == 0.0 ? 0.0 : 1.0);
-    b = leave(b, rnd, uOrbB, dot(texelFetch(uToFlow, id, 0).xyz, vec3(1.0)) == 0.0 ? 0.0 : 1.0);
-    vec3 p = mix(a, b, e) + (rnd.yzw - 0.5) * sin(e * 3.14159) * 1.1;
+    a = leave(a, rnd, uWorldA);
+    b = leave(b, rnd, uWorldB);
+    bool heldA = texelFetch(uFrom, id, 0).w > 7.5;
+    bool heldB = texelFetch(uTo, id, 0).w > 7.5;
+    if (heldA) a = carried(a, rnd);
+    if (heldB) b = carried(b, rnd);
+    // Dots that are already home don't scatter on the way.
+    float busy = min(1.0, distance(a, b) * 5.0) * (heldA && heldB ? 0.34 : 1.0);
+    vec3 p = mix(a, b, e) + (rnd.yzw - 0.5) * sin(e * 3.14159) * 1.1 * busy;
+    if (uDips[0] != 0.0 && !heldA) p = played(p);
     vec3 far = normalize(rnd.yzw - 0.5) * (2.6 + rnd.x * 2.0);
     return mix(far, p, 1.0 - pow(1.0 - uIntro, 4.0));
   }
@@ -159,8 +172,8 @@ const pointVertex = /* glsl */ `
     vec4 rnd = texelFetch(uRand, id, 0);
     vec4 s = texelFetch(uState, id, 0);
     float e = eased(rnd);
-    float ta = texelFetch(uFrom, id, 0).w;
-    float tb = texelFetch(uTo, id, 0).w;
+    float ta = mod(texelFetch(uFrom, id, 0).w, 8.0);
+    float tb = mod(texelFetch(uTo, id, 0).w, 8.0);
     vec3 q = place(homeOf(id, rnd, e));
     // Scrolling fast shakes points loose along the direction of travel.
     q.y += uWarp * (rnd.x - 0.3) * 90.0;
@@ -179,12 +192,13 @@ const pointVertex = /* glsl */ `
 const glassVertex = /* glsl */ `
   attribute vec3 normal2;
   attribute float groove;
+  uniform mat4 uAt;
   varying vec3 vNormal2, vSpot;
   varying float vDepth, vGroove;
   ${shared}
   void main() {
-    vec3 q = place(position);
-    vNormal2 = (uTurn * vec4(normal2, 0.0)).xyz;
+    vec3 q = place((uAt * vec4(position, 1.0)).xyz);
+    vNormal2 = (uTurn * uAt * vec4(normal2, 0.0)).xyz;
     vSpot = position;
     vDepth = q.z;
     vGroove = groove;
@@ -223,7 +237,6 @@ const shardVertex = /* glsl */ `
   attribute vec3 aCenter, aCorner;
   attribute vec4 aSeed;
   uniform vec2 uFinger;
-  uniform vec4 uOrb;
   uniform float uStrain, uPresent;
   varying vec3 vN, vCorner;
   varying float vDepth, vHot, vSeed, vGone;
@@ -235,29 +248,18 @@ const shardVertex = /* glsl */ `
   void main() {
     vec3 d = normalize(aCenter);
     float b = flown(d);
-    vec3 mid = aCenter;
-    vec3 corner = position;
-    vec3 face = d;
-    if (uOrb.w < 0.9) {
-      mid = minded(d) * length(aCenter);
-      corner = minded(normalize(position)) * length(position);
-      // Two small steps along the surface give the direction it faces.
-      vec3 u = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-      vec3 v = cross(d, u);
-      face = normalize(cross(minded(normalize(d + u * 0.04)) - mid, minded(normalize(d + v * 0.04)) - mid));
-    }
-    vec2 away = place(uOrb.xyz + mid * uOrb.w).xy - uFinger;
+    vec2 away = place(aCenter).xy - uFinger;
     float front = smoothstep(0.1, -0.35, (uTurn * vec4(d, 0.0)).z);
-    float lift = exp(-dot(away, away) / (uScale * uScale * 0.1 * uOrb.w * uOrb.w)) * front;
+    float lift = exp(-dot(away, away) / (uScale * uScale * 0.1)) * front;
     vec3 k = normalize(aSeed.xyz - 0.5);
     float a = b * (1.5 + aSeed.w * 4.5) + lift * 0.5;
     float late = 1.0 - uPresent;
-    vec3 p = mid + spin(corner - mid, k, a + late * 3.0) * 0.955;
-    p += d * (b * uSpread * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
+    vec3 p = aCenter + spin(position - aCenter, k, a + late * 3.0) * 0.955;
+    p += d * (b * 0.62 * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
     // Trembles just before it goes.
     p += d * uStrain * 0.02 * sin(uTime * 46.0 + aSeed.x * 40.0) * (1.0 - b);
-    vec3 q = place(uOrb.xyz + p * uOrb.w);
-    vN = (uTurn * vec4(spin(face, k, a), 0.0)).xyz;
+    vec3 q = place(p);
+    vN = (uTurn * vec4(spin(d, k, a), 0.0)).xyz;
     vCorner = aCorner;
     vDepth = q.z;
     vSeed = aSeed.y;
@@ -299,11 +301,18 @@ const palmVertex = /* glsl */ `
   attribute vec3 aFar, aNormal;
   attribute float aCuff;
   uniform float uClose;
+  uniform vec3 uTips[10];
+  uniform float uDips[10];
   varying vec3 vN;
   varying float vDepth, vCuff;
   ${shared}
   void main() {
-    vec3 q = place(mix(aFar, position, uClose));
+    vec3 p = mix(aFar, position, uClose);
+    for (int i = 0; i < 10; i++) {
+      vec3 d = position - uTips[i];
+      p += vec3(0.0, 1.0, -0.3) * uDips[i] * exp(-dot(d, d) * 60.0);
+    }
+    vec3 q = place(p);
     vN = (uTurn * vec4(aNormal, 0.0)).xyz;
     vDepth = q.z;
     vCuff = aCuff;
@@ -389,6 +398,72 @@ const moonFragment = /* glsl */ `
   }
 `;
 
+// The thing in the hands. The same pieces of glass make every shape: their
+// corners are read from a texture, one row per act, so any act can become any other.
+const relicVertex = /* glsl */ `
+  uniform highp sampler2D uTris;
+  uniform float uActA, uActB, uActMix, uFling;
+  uniform mat4 uCarry;
+  uniform vec2 uFinger;
+  varying vec3 vN, vCorner;
+  varying float vTone, vGone, vHeat, vNear;
+  ${shared}
+  vec3 spin(vec3 v, vec3 k, float a) {
+    float c = cos(a), s = sin(a);
+    return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+  }
+  vec4 seed(float n) { return fract(sin(vec4(n, n + 7.1, n + 13.7, n + 29.3) * 12.9898) * 43758.5453); }
+  void main() {
+    int tri = gl_VertexID / 3;
+    int me = gl_VertexID % 3;
+    vec3 a[3];
+    vec3 b[3];
+    for (int i = 0; i < 3; i++) {
+      a[i] = texelFetch(uTris, ivec2(tri * 3 + i, int(uActA)), 0).xyz;
+      b[i] = texelFetch(uTris, ivec2(tri * 3 + i, int(uActB)), 0).xyz;
+    }
+    vec4 s = seed(float(tri));
+    float e = smoothstep(0.0, 1.0, clamp((uActMix - s.x * 0.45) / 0.55, 0.0, 1.0));
+    vec3 ca = (a[0] + a[1] + a[2]) / 3.0;
+    vec3 cb = (b[0] + b[1] + b[2]) / 3.0;
+    vec3 k = normalize(s.xyz - 0.5);
+    float loose = sin(e * 3.14159);
+    vec3 mid = mix(ca, cb, e) + (s.yzw - 0.5) * loose * 0.8;
+    float turn2 = loose * (1.0 + s.w * 3.0) + uFling * (2.0 + s.w * 7.0);
+    vec3 off = spin(mix(a[me] - ca, b[me] - cb, e), k, turn2);
+    vec3 n = spin(cross(mix(a[1] - a[0], b[1] - b[0], e), mix(a[2] - a[0], b[2] - b[0], e)), k, turn2);
+    vec3 orb = vec3(${ORB.x.toFixed(3)}, ${ORB.y.toFixed(3)}, ${ORB.z.toFixed(3)});
+    vec3 p = (uCarry * vec4(orb + (mid + off) * ${ORB.r.toFixed(3)}, 1.0)).xyz;
+    p += normalize(s.yzw - 0.5) * uFling * uFling * (0.15 + s.x * 0.75);
+    vec3 q = place(p);
+    vec2 away = q.xy - uFinger;
+    vN = (uTurn * uCarry * vec4(n, 0.0)).xyz + 1e-6;
+    vCorner = vec3(me == 0, me == 1, me == 2);
+    vTone = mix(texelFetch(uTris, ivec2(tri * 3, int(uActA)), 0).w, texelFetch(uTris, ivec2(tri * 3, int(uActB)), 0).w, e);
+    vGone = max(loose * 0.6, uFling);
+    vHeat = exp(-dot(away, away) / (uScale * uScale * 0.02)) * 1.6 + uFling * 0.8;
+    vNear = 1.0;
+    gl_Position = toClip(q.xy);
+    gl_Position.z = clamp((uTurn * vec4(p, 1.0)).z * 0.4, -0.98, 0.98);
+  }
+`;
+
+// Ten strings, one per fingertip. Worked out in lib/story.ts, already in pixels.
+const stringVertex = /* glsl */ `
+  varying float vGlow2;
+  ${shared}
+  void main() {
+    vGlow2 = position.z;
+    gl_Position = toClip(position.xy);
+  }
+`;
+const stringFragment = /* glsl */ `
+  uniform vec3 uInk, uBrand;
+  uniform float uAlpha;
+  varying float vGlow2;
+  void main() { gl_FragColor = vec4(mix(uInk, uBrand, min(1.0, vGlow2 * 1.3)), (0.46 + vGlow2 * 0.54) * uAlpha); }
+`;
+
 const pointFragment = /* glsl */ `
   uniform float uGlow;
   varying vec3 vColor;
@@ -425,15 +500,7 @@ const starFragment = /* glsl */ `
 `;
 const lineVertex = /* glsl */ `
   ${shared}
-  uniform vec4 uOrb;
-  void main() {
-    vec3 p = position;
-    if (uOrb.w > 0.0 && uOrb.w < 0.9) {
-      vec3 q = (p - uOrb.xyz) / uOrb.w;
-      p = uOrb.xyz + minded(normalize(q)) * length(q) * uOrb.w;
-    }
-    gl_Position = toClip(place(p).xy);
-  }
+  void main() { gl_Position = toClip(place(position).xy); }
 `;
 const lineFragment = /* glsl */ `
   uniform vec3 uInk;
@@ -494,11 +561,6 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uWarp: { value: 0 },
     uBurst: { value: 0 },
     uHit: { value: new Vector3(0, 0, -1) },
-    uSpread: { value: 1 },
-    uMindA: { value: 0 },
-    uMindB: { value: 1 },
-    uMindMix: { value: 0 },
-    uMindTurn: { value: 0 },
   };
   const r = rng(99);
   const texture = (data: Float32Array<ArrayBuffer>) => {
@@ -510,7 +572,15 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const target = () => new WebGLRenderTarget(SX, SY, { type: kind, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
   let now = target();
   let next = target();
+  const story = createStory();
+  const carry = {
+    uCarry: { value: new Matrix4() },
+    uFling: { value: 0 },
+    uTips: { value: TIPS.map((p) => new Vector3(...p)) },
+    uDips: { value: story.dips },
+  };
   const reads = {
+    ...carry,
     uFrom: { value: null as DataTexture | null },
     uFromFlow: { value: null as DataTexture | null },
     uTo: { value: null as DataTexture | null },
@@ -521,8 +591,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uIntro: { value: still ? 1 : 0 },
     uBowA: { value: 0 },
     uBowB: { value: 0 },
-    uOrbA: { value: new Vector4() },
-    uOrbB: { value: new Vector4() },
+    uWorldA: { value: 0 },
+    uWorldB: { value: 0 },
   };
   const uniforms = {
     ...base,
@@ -569,7 +639,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     const id = sequence[i];
     const hit = cache.get(id);
     if (hit) return hit;
-    const form = formations[id](MAX);
+    const form = build(id, MAX);
     const spot = new Float32Array(MAX * 4);
     const flow = new Float32Array(MAX * 4);
     for (let k = 0; k < MAX; k++) {
@@ -594,7 +664,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   };
 
   // The brain itself arrives a little later than the dots do.
-  const glassUniforms = { ...base, uAlpha: { value: 0 }, uGlow: uniforms.uGlow, uReveal: { value: 0 } };
+  const glassUniforms = { ...base, uAlpha: { value: 0 }, uGlow: uniforms.uGlow, uReveal: { value: 0 }, uAt: { value: new Matrix4() } };
   const glass = new Mesh(
     new BufferGeometry(),
     new ShaderMaterial({
@@ -621,11 +691,15 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       g.setIndex(new BufferAttribute(m.index, 1));
       glassy = true;
       drop(BRAIN);
+      // The same brain turns up in the hands later.
+      forget(MIND);
+      story.retie();
+      drop(HOLD + MIND);
+      fillTris(MIND);
     });
 
   const shardUniforms = {
     ...base,
-    uOrb: { value: new Vector4(0, 0, 0, 1) },
     uAlpha: { value: 0 },
     uGlow: uniforms.uGlow,
     uStrain: { value: 0 },
@@ -667,11 +741,10 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   );
   shards.frustumCulled = false;
   const cycle = createCycle();
-  const mind = createMind();
   const back = new Quaternion();
   const unit = new Vector3();
 
-  const palmUniforms = { ...base, uAlpha: { value: 0 }, uGlow: uniforms.uGlow, uClose: { value: 0 } };
+  const palmUniforms = { ...base, ...carry, uAlpha: { value: 0 }, uGlow: uniforms.uGlow, uClose: { value: 0 } };
   const palms = new Mesh(
     new BufferGeometry(),
     new ShaderMaterial({
@@ -697,9 +770,52 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       g.setAttribute("aNormal", new BufferAttribute(m.normal, 3));
       g.setIndex(new BufferAttribute(m.index, 1));
       handy = true;
-      drop(REACH);
-      drop(HOLD);
+      for (let i = REACH; i < HOLD + ACTS; i++) drop(i);
     });
+
+  // One row per act, four numbers per corner: where it goes, and its color.
+  const trisData = new Float32Array(MAX_TRIS * 3 * ACTS * 4);
+  const trisTexture = new DataTexture(trisData, MAX_TRIS * 3, ACTS, RGBAFormat, FloatType);
+  function fillTris(i: number) {
+    const { tris, tones } = act(i);
+    for (let q = 0; q < MAX_TRIS; q++) {
+      // Spare pieces hide inside the ones in use, so none appear out of thin air.
+      const from = q % tones.length;
+      const spare = q >= tones.length;
+      for (let v = 0; v < 3; v++)
+        trisData.set([...tris.subarray((from * 3 + (spare ? 0 : v)) * 3, (from * 3 + (spare ? 0 : v)) * 3 + 3), tones[from]], ((i * MAX_TRIS + q) * 3 + v) * 4);
+    }
+    trisTexture.needsUpdate = true;
+  }
+  const relicUniforms = {
+    ...base,
+    ...carry,
+    uTris: { value: trisTexture },
+    uActA: { value: 0 },
+    uActB: { value: 0 },
+    uActMix: { value: 0 },
+    uFinger: shardUniforms.uFinger,
+    uGround: { value: new Color() },
+    uGlow: uniforms.uGlow,
+    uAlpha: { value: 0 },
+  };
+  const relicGeometry = new BufferGeometry();
+  relicGeometry.setAttribute("position", new BufferAttribute(new Int8Array(MAX_TRIS * 9), 3));
+  const relic = new Mesh(
+    relicGeometry,
+    new ShaderMaterial({ uniforms: relicUniforms, vertexShader: relicVertex, fragmentShader: moonFragment, transparent: true, side: DoubleSide }),
+  );
+  relic.frustumCulled = false;
+
+  const stringUniforms = { ...base, uAlpha: { value: 0 } };
+  const stringGeometry = new BufferGeometry();
+  const stringSpots = new BufferAttribute(story.strings, 3);
+  stringGeometry.setAttribute("position", stringSpots);
+  const strings = new LineSegments(
+    stringGeometry,
+    new ShaderMaterial({ uniforms: stringUniforms, vertexShader: stringVertex, fragmentShader: stringFragment, transparent: true, depthTest: false, depthWrite: false }),
+  );
+  strings.frustumCulled = false;
 
   const moons = createSatellites();
   const moonUniforms = {
@@ -760,7 +876,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     return m;
   });
 
-  const lineUniforms = { ...base, uOrb: shardUniforms.uOrb, uAlpha: { value: 0 } };
+  const lineUniforms = { ...base, uAlpha: { value: 0 } };
   const lines = new LineSegments(
     new BufferGeometry(),
     new ShaderMaterial({
@@ -797,15 +913,13 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   );
   stars.frustumCulled = false;
   // Order matters more than distance here, so it is spelled out.
-  [stars, moonsBehind, lines, glass, palms, shards, points, moonsAhead].forEach((o, i) => {
+  [stars, moonsBehind, lines, palms, strings, relic, glass, shards, points, moonsAhead].forEach((o, i) => {
     o.renderOrder = i;
     scene.add(o);
   });
 
   let pairA = -1;
   let pairB = -1;
-  const orbOf = (i: number, out: Vector4) =>
-    i === WORLD ? out.set(0, 0, 0, 1) : i >= REACH ? out.set(ORB.x, ORB.y, ORB.z, ORB.r) : out.set(0, 0, 0, 0);
   const setPair = (a: number, b: number) => {
     if (a === pairA && b === pairB) return;
     const A = get(a);
@@ -818,9 +932,10 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     reads.uToFlow.value = B.flow;
     reads.uBowA.value = A.form.bow;
     reads.uBowB.value = B.form.bow;
-    orbOf(a, reads.uOrbA.value);
-    orbOf(b, reads.uOrbB.value);
+    reads.uWorldA.value = a === WORLD ? 1 : 0;
+    reads.uWorldB.value = b === WORLD ? 1 : 0;
   };
+  const brainSpot = new Matrix4().makeTranslation(ORB.x, ORB.y, ORB.z).scale(new Vector3().setScalar(ORB.r * 0.96));
   let lined = -1;
   const setLines = (i: number) => {
     if (i === lined) return;
@@ -841,11 +956,12 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     set(base.uBrand.value, "--brand");
     set(base.uFaint.value, "--faint");
     set(moonUniforms.uGround.value, "--bg");
+    relicUniforms.uGround.value.copy(moonUniforms.uGround.value);
     const dark = css.colorScheme.includes("dark");
     set(starUniforms.uStar.value, dark ? "--ink" : "--brand");
     starUniforms.uStars.value = dark ? 0.75 : 0.42;
     uniforms.uGlow.value = dark ? 1 : 0;
-    for (const m of [material, glass.material, shards.material, palms.material]) {
+    for (const m of [material, glass.material, shards.material, palms.material, strings.material]) {
       m.blending = dark ? AdditiveBlending : NormalBlending;
       m.needsUpdate = true;
     }
@@ -896,32 +1012,35 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
     const { a, b, mix } = route.step(dt, still, LAST);
-    setPair(a, b);
-    reads.uMix.value = mix;
     const near = route.near();
+    // The route only knows "together". Which act that is, the story decides.
+    const together = a === REACH && b === HOLD && mix > 0.99;
+    if (together) {
+      setPair(HOLD + story.a, HOLD + story.b);
+      reads.uMix.value = story.mix;
+    } else {
+      setPair(a, b === HOLD ? HOLD + story.a : b);
+      reads.uMix.value = mix;
+    }
     const rest = route.rest();
     setLines(near);
-    lineUniforms.uAlpha.value = (near >= REACH ? 1 : rest) * (near === 3 || near >= REACH ? 0.22 : 0.5) * presence * reads.uIntro.value;
-    const brainy = near === BRAIN && glassy ? rest : 0;
+    lineUniforms.uAlpha.value = rest * (near === 3 ? 0.22 : 0.5) * presence * reads.uIntro.value;
+    const minding = near >= REACH && glassy ? story.mind : 0;
+    const brainy = near === BRAIN && glassy ? rest : minding * (together ? 1 : 0);
     glass.visible = brainy > 0.01 && presence > 0.05;
     glassUniforms.uAlpha.value = brainy * presence;
     glassUniforms.uReveal.value = glass.visible ? Math.min(1, glassUniforms.uReveal.value + (still ? 1 : dt / 1.5)) : 0;
+    if (near >= REACH) glassUniforms.uAt.value.multiplyMatrices(carry.uCarry.value, brainSpot);
+    else glassUniforms.uAt.value.identity();
 
     // The hands glide from apart to together, so both count as one resting place.
     const holding = near >= REACH ? (a >= REACH ? 1 : Math.max(0, mix * 2 - 1)) : 0;
-    const worldly = Math.max(holding, 1 - (near === WORLD ? 1 - rest : 1) * 1.4, 0);
-    cycle.hold(near >= REACH);
+    const worldly = Math.max(0, 1 - (near === WORLD ? 1 - rest : 1) * 1.4);
     if (!still) cycle.step(dt, worldly > 0.9 && presence > 0.6);
     base.uBurst.value = cycle.burst;
-    // Smaller explosions in the hands, so the pieces stay above them.
-    base.uSpread.value = near >= REACH ? 0.55 : 0.62;
-    if (!still) mind.step(dt, near >= REACH);
-    base.uMindA.value = mind.a;
-    base.uMindB.value = mind.b;
-    base.uMindMix.value = mind.mix;
-    base.uMindTurn.value = mind.turn;
-    orbOf(near === WORLD || near >= REACH ? near : WORLD, shardUniforms.uOrb.value);
     shards.visible = worldly > 0.01 && presence > 0.05;
+    relic.visible = holding > 0.01 && presence > 0.05;
+    strings.visible = relic.visible && handy;
     palms.visible = handy && holding > 0.01 && presence > 0.05;
     palmUniforms.uAlpha.value = holding * presence;
     palmUniforms.uClose.value = smooth(a >= REACH ? (b === HOLD ? mix : 1) : 0);
@@ -983,6 +1102,32 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     base.uTime.value = still ? 4 : clock;
     reads.uIntro.value = Math.min(1, reads.uIntro.value + dt / 2.1);
 
+    if (near >= REACH || holding > 0) {
+      story.step(dt, together && presence > 0.5, {
+        project: (x, y, z) => {
+          unit.set(x, y, z).applyMatrix4(base.uTurn.value);
+          const d = 1 / (1 + unit.z * 0.3);
+          return [spot.x + unit.x * spot.scale * d, spot.y + unit.y * spot.scale * d, d];
+        },
+        px: pointer.x,
+        py: pointer.y,
+        vx: pointer.vx,
+        vy: pointer.vy,
+        still,
+      });
+      carry.uCarry.value.fromArray(story.at);
+      carry.uFling.value = story.fling * story.power;
+      relicUniforms.uActA.value = story.a;
+      relicUniforms.uActB.value = story.b;
+      relicUniforms.uActMix.value = story.mix;
+      relicUniforms.uAlpha.value = holding * presence;
+      stringUniforms.uAlpha.value = smooth(palmUniforms.uClose.value) * holding * presence;
+      stringSpots.needsUpdate = true;
+    } else {
+      story.dips.fill(0);
+      carry.uFling.value = 0;
+    }
+
     const mooning = near === WORLD ? worldly : 0;
     moonsBehind.visible = moonsAhead.visible = mooning > 0.01 && presence > 0.05;
     moonUniforms.uAlpha.value = mooning * presence;
@@ -1016,7 +1161,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       pointer.vy += ((seen ? (pointer.y - pointer.wasY) / Math.max(dt, 0.008) : 0) - pointer.vy) * soft;
       pointer.wasX = pointer.x;
       pointer.wasY = pointer.y;
-      simUniforms.uPointer.value.set(pointer.x, pointer.y);
+      // While it is being crushed, nothing gets out of the way of the pointer.
+      simUniforms.uPointer.value.set(near >= REACH && story.squeeze > 0.2 ? -9999 : pointer.x, pointer.y);
       simUniforms.uPush.value.set(pointer.vx, pointer.vy).clampLength(0, 2600);
       simUniforms.uDt.value = Math.min(dt, 1 / 30);
       reads.uState.value = now.texture;
@@ -1069,7 +1215,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const warmUp = () => {
     if (warmed === BRAIN) fetchBrain();
     if (warmed === REACH) fetchHands();
-    if (warmed > LAST) return;
+    if (warmed >= HOLD + ACTS) return;
+    if (warmed >= HOLD) fillTris(warmed - HOLD);
     get(warmed++);
     later = setTimeout(warmUp, 90);
   };
@@ -1091,6 +1238,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       idle = 0;
       if (on) spin.x = spin.y = 0;
     },
+    press(on) {
+      if (route.near() < REACH) return;
+      if (on === null) story.release();
+      else story.press(on);
+    },
     drag(dx, dy, dt) {
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spin.x = spin.x * 0.5 + dx * k * 1.15 * 0.5;
@@ -1106,10 +1258,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
           return "body";
         }
       }
-      if (near === WORLD || near >= REACH) {
+      if (near === WORLD) {
         cycle.now();
-        return near === WORLD ? "world" : "body";
+        return "world";
       }
+      if (near >= REACH) return "";
       base.uPulse.value = 1;
       return "";
     },
@@ -1128,6 +1281,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       shards.material.dispose();
       palms.geometry.dispose();
       palms.material.dispose();
+      relicGeometry.dispose();
+      relic.material.dispose();
+      trisTexture.dispose();
+      stringGeometry.dispose();
+      strings.material.dispose();
       moonGeometry.dispose();
       moonsBehind.material.dispose();
       moonsAhead.material.dispose();
