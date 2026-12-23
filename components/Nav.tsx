@@ -119,7 +119,7 @@ export function Nav() {
               {l.label}
             </Link>
           ))}
-          <a className="nav-cta" href="#hello" onClick={() => setOpen(false)}>
+          <a href="#hello" onClick={() => setOpen(false)}>
             Hello
           </a>
         </nav>

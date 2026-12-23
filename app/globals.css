@@ -575,17 +575,6 @@ p > .text-link {
   .nav nav a[aria-current] {
     color: var(--ink);
   }
-  .nav nav .nav-cta {
-    margin-inline: 0.5rem 0.25rem;
-    padding: 0.45rem 1.05rem;
-    border-radius: 99rem;
-    background: var(--ink);
-    color: var(--bg);
-    font-weight: 550;
-  }
-  .nav nav .nav-cta:hover {
-    color: var(--bg);
-  }
 }
 @media (max-width: 759.98px) {
   .nav-bar {
@@ -622,9 +611,6 @@ p > .text-link {
     font-stretch: 108%;
     letter-spacing: -0.035em;
     line-height: 1.15;
-  }
-  .nav nav .nav-cta {
-    color: var(--brand-text);
   }
 }
 
@@ -1505,44 +1491,119 @@ p > .text-link {
 
 /* ------------------------------------------------------------------- years */
 
-.years {
-  padding-top: var(--gap);
-}
-.years-head {
+.years-now {
   display: grid;
-  gap: 1.25rem;
-  margin-bottom: 3rem;
-}
-.years-track {
-  display: grid;
-  padding-inline: var(--gutter);
-}
-.years-track li {
-  padding-block: 2rem;
-  border-top: 1px solid var(--line);
-  color: var(--soft);
+  gap: 1.5rem;
 }
 .year {
-  font-size: clamp(5.5rem, 26vw, 9rem);
+  display: flex;
+  margin-left: -0.04em;
+  font-size: clamp(6rem, 29vw, 10rem);
   font-weight: 700;
-  font-stretch: 118%;
+  font-stretch: 112%;
   letter-spacing: -0.05em;
-  line-height: 0.85;
-  color: var(--ink);
-  margin: 0 0 1.25rem -0.04em;
+  line-height: 1;
 }
-.years-track h3 {
+.year[data-loading] {
+  color: transparent;
+  -webkit-text-stroke: 2px var(--brand);
+}
+/* One digit tall. The other six wait above and below. */
+.year-roll {
+  height: 1em;
+  margin-left: 0.02em;
+  padding-right: 0.08em;
+  overflow: clip;
+}
+.year-roll > span {
+  display: block;
+  transition: transform 0.75s var(--ease);
+}
+.year-roll > span > span {
+  display: block;
+  height: 1em;
+}
+/* All years share one spot, so nothing below them moves. */
+.years-text {
+  display: grid;
+  color: var(--soft);
+}
+.years-text li {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition: opacity 0.15s;
+}
+.years-text li[data-on="true"] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.45s 0.12s,
+    transform 0.6s 0.12s var(--ease);
+}
+.years-text h3 {
+  margin-bottom: 0.6rem;
   color: var(--ink);
   font-size: clamp(1.5rem, 2.3vw, 2.1rem);
   letter-spacing: -0.03em;
-  margin-bottom: 0.6rem;
 }
-.years-track li > p:last-child {
+.years-text p {
   max-width: 27em;
 }
-.years-track [data-loading] .year {
-  color: transparent;
-  -webkit-text-stroke: 2px var(--brand);
+.years-dial {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+}
+.years-dial button {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  justify-items: start;
+  min-height: 4.5rem;
+  padding: 1rem 0.5rem 0 0;
+  color: var(--soft);
+  font-size: clamp(1.1rem, 1.7vw, 1.5rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  transition: color 0.2s;
+}
+/* The last bar ends on the margin, like everything above it. */
+.years-dial button:last-child {
+  padding-right: 0;
+}
+.years-dial button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.years-dial [data-state="done"] {
+  transform: none;
+  transition: transform 0.3s;
+}
+.years-dial [data-state="run"] {
+  animation: year-run 2.6s linear both paused;
+}
+.years-dial [data-state="run"][data-seen="true"] {
+  animation-play-state: running;
+}
+@keyframes year-run {
+  to {
+    transform: none;
+  }
+}
+@media (max-width: 599.98px) {
+  .years-century {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .years-now {
+    grid-template-columns: var(--halves);
+    column-gap: 4rem;
+    align-items: center;
+  }
+  .year {
+    font-size: min(17vw, 16rem);
+  }
 }
 
 /* ---------------------------------------------------------------- receipts */
@@ -1635,51 +1696,55 @@ p > .text-link {
 .hands {
   position: relative;
 }
-/* Sits in the gap between the wrists. */
+/* Says what the hands are holding. Next to them on wide screens, right below
+   them on phones, and never on top of them. */
 .act {
-  position: absolute;
-  left: 50%;
-  bottom: -0.75rem;
   display: grid;
-  justify-items: center;
-  width: min(13rem, 46%);
-  text-align: center;
-  text-wrap: balance;
-  transform: translateX(-50%);
+  gap: 0.75rem;
   opacity: 0;
   transition: opacity 0.8s;
 }
 .act[data-on="true"] {
   opacity: 1;
 }
-.act p {
+.act p:first-child {
   display: grid;
   gap: 0.3rem;
-}
-.act p:first-child {
   animation: act-in 0.9s var(--ease);
 }
 .act strong {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   font-weight: 260;
   font-stretch: 118%;
-  letter-spacing: 0.16em;
-  text-indent: 0.16em;
+  letter-spacing: 0.12em;
   line-height: 1.2;
 }
-.act span,
-.act-hint {
+.act span {
   color: var(--soft);
-  font-size: 0.9375rem;
-  line-height: 1.35;
 }
-.act .act-hint {
-  margin-top: 0.4rem;
+.act-hint {
   color: var(--brand-text);
   transition: opacity 0.5s;
 }
 .act-hint[data-on="false"] {
   opacity: 0;
+}
+@media (max-width: 899.98px) {
+  .closing-copy .act {
+    order: -1;
+    gap: 0.35rem;
+    justify-items: center;
+    margin-bottom: 1rem;
+    text-align: center;
+  }
+  .act p:first-child {
+    justify-items: center;
+  }
+}
+@media (min-width: 900px) {
+  .act {
+    margin-top: clamp(0.5rem, 3svh, 2rem);
+  }
 }
 @keyframes act-in {
   from {
@@ -1738,26 +1803,6 @@ p > .text-link {
 }
 .channel-use {
   color: var(--soft);
-}
-.base {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 2rem;
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
-  color: var(--soft);
-}
-.base a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.75rem;
-  color: var(--ink);
-  font-weight: 550;
-  text-decoration: none;
 }
 @media (hover: hover) {
   .channels a:hover .brand-icon {
@@ -2241,8 +2286,7 @@ p > .text-link {
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
     /* Headings tip up into place, like a page being lifted. */
-    .split-head h2,
-    .years-head h2 {
+    .split-head h2 {
       transform-origin: 0 100%;
       animation: lift linear both;
       animation-timeline: view();
@@ -2280,53 +2324,6 @@ p > .text-link {
     @keyframes ground {
       from {
         opacity: 0;
-      }
-    }
-
-    @media (min-width: 900px) and (min-height: 620px) {
-      .years {
-        --card: min(46vw, 44rem);
-        height: calc(100svh + (var(--n) - 1) * 42vh + var(--gap));
-        view-timeline: --years block;
-      }
-      .years-pin {
-        position: sticky;
-        top: 0;
-        height: 100svh;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        overflow: clip;
-      }
-      .years-head {
-        width: 100%;
-        grid-template-columns: var(--halves);
-        align-items: end;
-        column-gap: 4rem;
-      }
-      .years-track {
-        display: flex;
-        width: max-content;
-        padding-inline: max(var(--gutter), calc((100vw - 88rem) / 2 + var(--gutter)));
-        animation: travel linear both;
-        animation-timeline: --years;
-        animation-range: contain 0% contain 100%;
-      }
-      @keyframes travel {
-        from {
-          transform: none;
-        }
-        to {
-          transform: translateX(calc(-100% + 100vw));
-        }
-      }
-      .years-track li {
-        width: var(--card);
-        padding-right: 5vw;
-        padding-top: 2.5rem;
-      }
-      .year {
-        font-size: min(14.5vw, 31vh, 14rem);
       }
     }
 

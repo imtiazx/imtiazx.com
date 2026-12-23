@@ -38,6 +38,7 @@ if the joke is removed. The resume stays straight.
 - What the hands hold is a story, told by `lib/story.ts` with shapes from `lib/acts.ts`.
   The route stops at `HOLD`; the engines swap in the current act themselves.
 - The number in the headline goes up with every `burst`. It starts at 1,729 on purpose.
+- Captions for the hands sit in the copy, never on the hands.
 - One film at a time: every `<video>` takes a seat in `lib/screen.ts`, except the
   silent home reel, which has one screen of its own.
 - The type grows on big monitors. `column()` in `lib/cosmos/bus.ts` must match
