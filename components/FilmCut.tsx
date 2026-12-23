@@ -2,25 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getFilm } from "@/content/films";
+import { sit } from "@/lib/screen";
 import { sound } from "@/lib/sound";
 
-/** The longer cut of a film. Starts silent as it scrolls in, and one tap restarts it with sound. */
+/**
+ * The longer cut of a film. Starts silent as it scrolls in, and one tap restarts
+ * it with sound. From then on it plays until it is paused or another one starts.
+ */
 export function FilmCut({ id }: { id: string }) {
   const film = getFilm(id);
   const video = useRef<HTMLVideoElement>(null);
   const [loud, setLoud] = useState(false);
 
+  const seat = useRef<ReturnType<typeof sit> | null>(null);
+
   useEffect(() => {
-    const v = video.current;
-    if (!v || loud) return;
-    const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (saver || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? void v.play().catch(() => {}) : v.pause()), {
-      threshold: 0.4,
-    });
-    io.observe(v);
-    return () => io.disconnect();
-  }, [loud]);
+    if (!video.current) return;
+    seat.current = sit(video.current);
+    return seat.current.leave;
+  }, []);
 
   if (!film) return null;
   const listen = () => {
@@ -31,6 +31,7 @@ export function FilmCut({ id }: { id: string }) {
     v.loop = false;
     v.currentTime = 0;
     setLoud(true);
+    seat.current?.loud();
     void v.play();
   };
   return (

@@ -7,19 +7,22 @@ export function Loose({
   ...rest
 }: { as?: "h1" | "h2" | "h3"; text: string } & HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <Tag {...rest} aria-label={text} data-loose="">
-      {text.split(" ").map((word, i) => (
-        <span key={i} aria-hidden="true">
-          {i > 0 && " "}
-          <span className="word" data-word={word.toLowerCase()}>
-            {[...word].map((c, k) => (
-              <span key={k} className="ltr">
-                {c}
-              </span>
-            ))}
+    <Tag aria-label={text.replace("\n", " ")} {...rest} data-loose="">
+      {text.split(/(?=\n)| /).map((part, i) => {
+        const word = part.trim();
+        return (
+          <span key={i} aria-hidden="true">
+            {part.startsWith("\n") ? <br /> : i > 0 && " "}
+            <span className="word" data-word={word.toLowerCase()}>
+              {[...word].map((c, k) => (
+                <span key={k} className="ltr">
+                  {c}
+                </span>
+              ))}
+            </span>
           </span>
-        </span>
-      ))}
+        );
+      })}
     </Tag>
   );
 }

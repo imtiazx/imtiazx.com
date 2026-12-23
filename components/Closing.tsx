@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { channels, closing, site } from "@/content/site";
+import { Act } from "./Act";
 import { BrandIcon, Icon } from "./Icon";
 import { Loose } from "./Loose";
 
@@ -13,7 +14,13 @@ export function Closing() {
             <Loose text={closing.line} />
             <p className="lead">{closing.body}</p>
           </div>
-          <div className="hands" role="img" aria-label="Two human hands holding a small world of connected ideas together." />
+          <div className="hands">
+            <span className="sr">
+              Two human hands holding ten strings. On them hangs a shape that keeps changing: a dot, a universe, DNA, a brain, a neural network, a chip, a
+              bitcoin, a price chart and a lock.
+            </span>
+            <Act />
+          </div>
         </div>
         <p className="closing-invite">{closing.invite}</p>
         <ul className="channels">
