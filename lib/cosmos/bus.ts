@@ -4,8 +4,8 @@
 import { GALAXY } from "@/lib/formations";
 
 export interface Place {
-  /** Center and half-size of the shape, as fractions of the viewport. */
-  (w: number, h: number): { x: number; y: number; scale: number };
+  /** Center and half-size of the shape in pixels. `pin` glues it to the page. */
+  (w: number, h: number): { x: number; y: number; scale: number; pin?: boolean };
 }
 
 export const places = {
@@ -13,11 +13,11 @@ export const places = {
     w >= 900
       ? { x: w * 0.755, y: h * 0.5, scale: Math.min(w * 0.182, h * 0.36) }
       : { x: w * 0.5, y: 60 + h * 0.19, scale: Math.min(w * 0.36, h * 0.17) }) as Place,
-  /** The opening. A little larger, since it carries its own orbits. */
+  /** The opening. Smaller, so its moons have room to run. */
   hero: ((w, h) =>
     w >= 900
-      ? { x: w * 0.735, y: h * 0.51, scale: Math.min(w * 0.187, h * 0.335) }
-      : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.31, h * 0.165) }) as Place,
+      ? { x: w * 0.712, y: h * 0.51, scale: Math.min(w * 0.14, h * 0.262) }
+      : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.25, h * 0.135) }) as Place,
   /** Filling the screen. */
   wide: ((w, h) => ({ x: w * 0.5, y: h * 0.42, scale: Math.max(w * 0.42, h * 0.46) })) as Place,
   /** Far behind the text, sinking into a corner. */
@@ -41,10 +41,3 @@ export const bus = {
 };
 
 export type Bus = typeof bus;
-
-/** Set by whichever engine is running. */
-export const hooks = {
-  respell: () => {},
-  project: null as null | ((x: number, y: number, z: number) => [number, number, number]),
-};
-export const respell = () => hooks.respell();
