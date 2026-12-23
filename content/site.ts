@@ -10,9 +10,9 @@ export const site = {
   employer: "Accenture",
   location: "Kolkata, India",
   /** The browser tab. Short, because tabs are. */
-  title: "imtiazx | it works now",
+  title: "I break AI so you don’t have to",
   /** The browser tab, while somebody is looking at another one. */
-  away: "imtiazx | it broke again",
+  away: "Come back. The AI is unsupervised.",
   /** When the site is shared. */
   shared: "My AI works. I only broke it 1,729 times.",
   description:
