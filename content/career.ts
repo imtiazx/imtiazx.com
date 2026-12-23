@@ -25,7 +25,7 @@ export const chapters: Chapter[] = [
     body: "Agents and retrieval over bills of materials, keeping Siemens Teamcenter and SAP in step.",
     points: [
       "Built agents and domain-specific retrieval for BOM validation, quality checks and data sync across Siemens Teamcenter and SAP.",
-      "Integrated agents with SAP ERP for procurement, material and inventory management.",
+      "Integrated agents with SAP for procurement, material and inventory management.",
       "Built a multi-user conversational platform grounded in engineering knowledge, reducing manual validation.",
     ],
   },

@@ -54,3 +54,6 @@ export const channels: Channel[] = [
 ];
 
 export const linkedin = channels[0].url;
+
+/** What the dots at the bottom of every page say, in turn. */
+export const greetings = ["hello", "নমস্কার", "مرحبا", "hola", "नमस्ते", "bonjour", "こんにちは", "ciao"];

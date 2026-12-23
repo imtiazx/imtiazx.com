@@ -21,7 +21,7 @@ export const duties: Duty[] = [
     body: "Say what needs to change. The agent raises the action, revises the part and finds the right approver.",
   },
   {
-    system: "SAP ERP",
+    system: "SAP",
     maker: "SAP",
     line: "Procurement, materials and stock",
     body: "Agents that connect engineering to buying, so the part on the drawing is also a part you can get.",
@@ -29,7 +29,7 @@ export const duties: Duty[] = [
   {
     system: "Jira",
     maker: "Atlassian",
-    line: "An assistant for issues",
-    body: "It creates, routes and chases issues, so people can go back to fixing them. In development.",
+    line: "Issues that chase themselves",
+    body: "An agent that creates, assigns and follows up issues, so people can go back to fixing them. In development.",
   },
 ];
