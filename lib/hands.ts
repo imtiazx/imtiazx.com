@@ -7,20 +7,22 @@ export interface Hands {
   /** The same corners with the hands lowered and apart. */
   far: Float32Array;
   normal: Float32Array;
+  /** 0 at the wrist, where the hand fades out, to 1 on the palm. */
+  cuff: Float32Array;
   index: Uint16Array;
   /** Corners in one hand. The second half is the mirror. */
   half: number;
 }
 
-/** Where the held world sits, and how big it is. */
-export const ORB = { x: 0, y: -0.33, z: 0.1, r: 0.47 };
-const WRIST = [-0.42, 0.78, 0];
+/** Where the held shape floats, and how big it is. Clear of the hands, so nothing touches. */
+export const ORB = { x: 0, y: -0.42, z: 0.1, r: 0.43 };
+const WRIST = [-0.86, 0.9, 0.05];
 
 export let hands: Hands | null = null;
 let loading: Promise<Hands | null> | null = null;
 
 export function loadHands() {
-  loading ??= fetch("/models/hands.bin")
+  loading ??= fetch("/models/hands.bin?v=2")
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no hands"))))
     .then((b) => {
       const [half, faces] = new Uint32Array(b, 0, 2);
@@ -31,13 +33,19 @@ export function loadHands() {
       const far = new Float32Array(half * 6);
       const normal = new Float32Array(half * 6);
       const index = new Uint16Array(faces * 6);
-      const lean = -0.42;
+      // From the wrist toward the middle of the hand.
+      const mid = [0, 1, 2].map((k) => p.reduce((sum, v, i) => (i % 3 === k ? sum + v : sum), 0));
+      const long = Math.hypot(...mid);
+      const cuff = new Float32Array(half * 2);
+      const lean = -0.3;
       const c = Math.cos(lean);
       const s = Math.sin(lean);
       for (let i = 0; i < half; i++) {
         const [x, y, z] = [0, 1, 2].map((k) => p[i * 3 + k] / 16000);
         const a = [x + WRIST[0], y + WRIST[1], z + WRIST[2]];
-        const o = [x * c - y * s + WRIST[0] - 0.42, x * s + y * c + WRIST[1] + 0.34, z + 0.1];
+        const o = [x * c - y * s + WRIST[0] - 0.3, x * s + y * c + WRIST[1] + 0.4, z + 0.1];
+        const up = (x * mid[0] + y * mid[1] + z * mid[2]) / long;
+        cuff[i] = cuff[i + half] = Math.min(1, Math.max(0, (up + 0.12) / 0.4)) ** 1.6;
         for (const [side, at] of [[1, i], [-1, i + half]]) {
           near.set([a[0] * side, a[1], a[2]], at * 3);
           far.set([o[0] * side, o[1], o[2]], at * 3);
@@ -48,7 +56,7 @@ export function loadHands() {
         index.set([t[i], t[i + 1], t[i + 2]], i);
         index.set([t[i] + half, t[i + 2] + half, t[i + 1] + half], faces * 3 + i);
       }
-      hands = { near, far, normal, index, half };
+      hands = { near, far, normal, cuff, index, half };
       return hands;
     })
     .catch(() => null);

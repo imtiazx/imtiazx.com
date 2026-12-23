@@ -172,12 +172,12 @@ const shapes = [net, chain, shield, lens, gear, terminal, fork, chip];
 
 /** Three rings around the world. `tilt` and `lean` are in radians. */
 export const orbits = [
-  { r: 1.36, tilt: 0.62, lean: -0.42 },
-  { r: 1.48, tilt: 0.55, lean: 0.5 },
-  { r: 1.6, tilt: 0.36, lean: 0.02 },
+  { r: 1.25, tilt: 0.62, lean: -0.42 },
+  { r: 1.36, tilt: 0.55, lean: 0.5 },
+  { r: 1.47, tilt: 0.36, lean: 0.02 },
 ];
 /** Radians a second. One pace for all, so they stay evenly spread and never pile up. */
-const PACE = 0.46;
+const PACE = 0.3;
 export const onOrbit = (o: (typeof orbits)[number], a: number, r = o.r): P => {
   const x = Math.cos(a) * r;
   const z = Math.sin(a) * r;
@@ -246,7 +246,7 @@ export function createSatellites() {
     hot: new Float32Array(BODIES),
     /** Pixels, so the pointer can find them. */
     seen: new Float32Array(BODIES * 3),
-    size: 0.26,
+    size: 0.165,
     under(x: number, y: number) {
       for (let i = 0; i < BODIES; i++)
         if (Math.hypot(x - this.seen[i * 3], y - this.seen[i * 3 + 1]) < this.seen[i * 3 + 2]) return i;
@@ -263,7 +263,7 @@ export function createSatellites() {
         fling = Math.max(-5, Math.min(5, fling * Math.exp(-dt * 1.1)));
         run += (PACE + fling) * dt;
       }
-      this.size = innerWidth < 760 ? 0.31 : 0.26;
+      this.size = innerWidth < 760 ? 0.24 : 0.165;
       const near = this.under(a.px, a.py);
       if (near >= 0 && speed > 900 && !a.still) this.smash(near);
       seats.forEach((s, i) => {

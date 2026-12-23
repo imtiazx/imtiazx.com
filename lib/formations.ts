@@ -92,7 +92,7 @@ function world(n: number): Formation {
       put(f, i, ...(nodes[a].map((c) => c * 1.002) as [number, number, number]), INK);
       for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = nodes[b][c] - nodes[a][c];
       f.phase[i] = r();
-    } else if (k < 0.83) {
+    } else if (k < 0.88) {
       // Thoughts on their way from the heart to the surface.
       const v = Math.floor(r() * nodes.length);
       put(f, i, ...(nodes[v].map((c) => c * 0.2 + gaussian(r) * 0.006) as [number, number, number]), BRAND);
@@ -103,7 +103,7 @@ function world(n: number): Formation {
       const o = orbits[Math.floor(r() * orbits.length)];
       const dust = r() < 0.3;
       const [x, y, z] = onOrbit(o, r() * 6.2832, o.r + gaussian(r) * (dust ? 0.05 : 0.004));
-      put(f, i, x, y + gaussian(r) * (dust ? 0.02 : 0.002), z, r() < 0.06 ? BRAND : dust ? FAINT : INK);
+      put(f, i, x, y + gaussian(r) * (dust ? 0.02 : 0.002), z, r() < 0.05 ? BRAND : FAINT);
     }
   }
   if (small) f.lines = new Float32Array(edges.flatMap(([a, b]) => [...nodes[a], ...nodes[b]]));
@@ -372,15 +372,14 @@ function held(n: number, together: boolean): Formation {
       const mix = (q: number) => skin[a + q] + (skin[b + q] - skin[a + q]) * u + (skin[c + q] - skin[a + q]) * v;
       // Brightest where the surface turns away, which is what draws the outline.
       const rim = 1 - Math.abs(palms.normal[a + 2]);
-      const y = mix(1);
-      const cuff = Math.min(1, Math.max(0, ((together ? 0.86 : 1.2) - y) / 0.3));
-      put(f, i, mix(0), y, mix(2), r() < rim * rim * 0.75 * cuff ? INK : GHOST);
+      const cuff = palms.cuff[a / 3];
+      put(f, i, mix(0), mix(1), mix(2), r() < rim * rim * 0.75 * cuff ? INK : GHOST);
     } else if (k < (small ? 0.58 : 0.52)) {
       // Warmth, rising from the palms into the world.
-      const s = skin && palms ? Math.floor((r() * skin.length) / 3) * 3 : -1;
+      let s = skin && palms ? Math.floor((r() * skin.length) / 3) * 3 : -1;
+      while (s >= 0 && palms!.cuff[s / 3] < 0.9) s = Math.floor((r() * skin!.length) / 3) * 3;
       const from = s >= 0 ? [skin![s], skin![s + 1], skin![s + 2]] : [0, 0.6, 0];
       const to = orb(ideas[Math.floor(r() * ideas.length)]);
-      if (from[1] > 0.55) from[1] = 0.3 + r() * 0.2;
       put(f, i, from[0], from[1], from[2], BRAND);
       for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = to[c] - from[c];
       f.phase[i] = r();
@@ -416,7 +415,7 @@ function held(n: number, together: boolean): Formation {
       for (let t = 0; t < palms.index.length; t += 3) {
         // Only edges that sit on an outline, so the hands read as a drawing.
         const [a, b] = [palms.index[t] * 3, palms.index[t + 1] * 3];
-        if (Math.abs(palms.normal[a + 2]) > 0.42 || skin[a + 1] > (together ? 0.84 : 1.18)) continue;
+        if (Math.abs(palms.normal[a + 2]) > 0.42 || palms.cuff[a / 3] < 0.2) continue;
         out.push(skin[a], skin[a + 1], skin[a + 2], skin[b], skin[b + 1], skin[b + 2]);
       }
   }
