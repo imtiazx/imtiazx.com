@@ -68,9 +68,9 @@ export function world(): World {
 }
 
 /** Seconds: whole, straining, burst, drifting open, rebuilding. */
-const WHOLE = 3.4;
+const WHOLE = 5.6;
 /** In good hands it stays whole for much longer. */
-const HELD = 10;
+const HELD = 13;
 const STRAIN = 1;
 const OPEN = 0.95;
 const DRIFT = 1.5;

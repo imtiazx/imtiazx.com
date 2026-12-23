@@ -33,6 +33,7 @@ import { BRAIN_UNIT, loadBrain } from "@/lib/brain";
 import { BODIES, bodies, createSatellites } from "@/lib/bodies";
 import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
 import { ORB, loadHands } from "@/lib/hands";
+import { createMind, mindGLSL } from "@/lib/minds";
 import { createCycle, world } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
@@ -44,6 +45,7 @@ const shared = /* glsl */ `
   uniform mat4 uTurn;
   uniform float uBurst;
   uniform vec3 uHit;
+  uniform float uSpread;
   // A crack starts at uHit and runs around the shell. 0 is whole, 1 has flown.
   float flown(vec3 d) { return smoothstep(0.0, 1.0, uBurst * 1.55 - (1.0 - dot(d, uHit)) * 0.275); }
   // Twist, wobble, turn, then place in pixels. Returns depth in z.
@@ -57,6 +59,7 @@ const shared = /* glsl */ `
     float d = 1.0 / (1.0 + p.z * 0.3);
     return vec3(uCenter + p.xy * uScale * d, d);
   }
+  ${mindGLSL}
   vec4 toClip(vec2 px) {
     return vec4(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0, 0.0, 1.0);
   }
@@ -75,20 +78,26 @@ const reading = /* glsl */ `
     return p - (spot.xyz + flow.xyz * 0.5) * bow * 4.0 * t * (1.0 - t) * step(0.0001, dot(flow.xyz, flow.xyz));
   }
   // Dots on the shell leave with the glass they sit on.
-  vec3 leave(vec3 p, vec4 rnd, vec4 orb) {
+  vec3 leave(vec3 p, vec4 rnd, vec4 orb, float moving) {
     if (orb.w == 0.0) return p;
     vec3 q = (p - orb.xyz) / orb.w;
     float l = length(q);
+    // Only the held one changes shape. What drifts in from the palms eases into it.
+    if (orb.w < 0.9 && l > 0.001) {
+      float in1 = moving > 0.0 ? smoothstep(1.7, 1.05, l) : step(l, 1.1);
+      p = mix(p, orb.xyz + minded(q / l) * l * orb.w, in1);
+    }
     if (l < 0.93 || l > 1.09) return p;
     float b = flown(q / l);
-    return p + (q / l * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b * orb.w;
+    vec3 out1 = orb.w < 0.9 ? minded(q / l) : q / l;
+    return p + (out1 * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b * orb.w * uSpread;
   }
   float eased(vec4 rnd) { return smoothstep(0.0, 1.0, clamp((uMix - rnd.x * 0.4) / 0.6, 0.0, 1.0)); }
   vec3 homeOf(ivec2 id, vec4 rnd, float e) {
     vec3 a = along(texelFetch(uFrom, id, 0), texelFetch(uFromFlow, id, 0), uBowA);
     vec3 b = along(texelFetch(uTo, id, 0), texelFetch(uToFlow, id, 0), uBowB);
-    a = leave(a, rnd, uOrbA);
-    b = leave(b, rnd, uOrbB);
+    a = leave(a, rnd, uOrbA, dot(texelFetch(uFromFlow, id, 0).xyz, vec3(1.0)) == 0.0 ? 0.0 : 1.0);
+    b = leave(b, rnd, uOrbB, dot(texelFetch(uToFlow, id, 0).xyz, vec3(1.0)) == 0.0 ? 0.0 : 1.0);
     vec3 p = mix(a, b, e) + (rnd.yzw - 0.5) * sin(e * 3.14159) * 1.1;
     vec3 far = normalize(rnd.yzw - 0.5) * (2.6 + rnd.x * 2.0);
     return mix(far, p, 1.0 - pow(1.0 - uIntro, 4.0));
@@ -226,18 +235,29 @@ const shardVertex = /* glsl */ `
   void main() {
     vec3 d = normalize(aCenter);
     float b = flown(d);
-    vec2 away = place(uOrb.xyz + aCenter * uOrb.w).xy - uFinger;
+    vec3 mid = aCenter;
+    vec3 corner = position;
+    vec3 face = d;
+    if (uOrb.w < 0.9) {
+      mid = minded(d) * length(aCenter);
+      corner = minded(normalize(position)) * length(position);
+      // Two small steps along the surface give the direction it faces.
+      vec3 u = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+      vec3 v = cross(d, u);
+      face = normalize(cross(minded(normalize(d + u * 0.04)) - mid, minded(normalize(d + v * 0.04)) - mid));
+    }
+    vec2 away = place(uOrb.xyz + mid * uOrb.w).xy - uFinger;
     float front = smoothstep(0.1, -0.35, (uTurn * vec4(d, 0.0)).z);
     float lift = exp(-dot(away, away) / (uScale * uScale * 0.1 * uOrb.w * uOrb.w)) * front;
     vec3 k = normalize(aSeed.xyz - 0.5);
     float a = b * (1.5 + aSeed.w * 4.5) + lift * 0.5;
     float late = 1.0 - uPresent;
-    vec3 p = aCenter + spin(position - aCenter, k, a + late * 3.0) * 0.955;
-    p += d * (b * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
+    vec3 p = mid + spin(corner - mid, k, a + late * 3.0) * 0.955;
+    p += d * (b * uSpread * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
     // Trembles just before it goes.
     p += d * uStrain * 0.02 * sin(uTime * 46.0 + aSeed.x * 40.0) * (1.0 - b);
     vec3 q = place(uOrb.xyz + p * uOrb.w);
-    vN = (uTurn * vec4(spin(d, k, a), 0.0)).xyz;
+    vN = (uTurn * vec4(spin(face, k, a), 0.0)).xyz;
     vCorner = aCorner;
     vDepth = q.z;
     vSeed = aSeed.y;
@@ -277,6 +297,7 @@ const shardFragment = /* glsl */ `
 // Two hands made of the same glass as the brain, fading out at the wrist.
 const palmVertex = /* glsl */ `
   attribute vec3 aFar, aNormal;
+  attribute float aCuff;
   uniform float uClose;
   varying vec3 vN;
   varying float vDepth, vCuff;
@@ -285,7 +306,7 @@ const palmVertex = /* glsl */ `
     vec3 q = place(mix(aFar, position, uClose));
     vN = (uTurn * vec4(aNormal, 0.0)).xyz;
     vDepth = q.z;
-    vCuff = smoothstep(0.86, 0.5, position.y);
+    vCuff = aCuff;
     gl_Position = toClip(q.xy);
   }
 `;
@@ -404,7 +425,15 @@ const starFragment = /* glsl */ `
 `;
 const lineVertex = /* glsl */ `
   ${shared}
-  void main() { gl_Position = toClip(place(position).xy); }
+  uniform vec4 uOrb;
+  void main() {
+    vec3 p = position;
+    if (uOrb.w > 0.0 && uOrb.w < 0.9) {
+      vec3 q = (p - uOrb.xyz) / uOrb.w;
+      p = uOrb.xyz + minded(normalize(q)) * length(q) * uOrb.w;
+    }
+    gl_Position = toClip(place(p).xy);
+  }
 `;
 const lineFragment = /* glsl */ `
   uniform vec3 uInk;
@@ -465,6 +494,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uWarp: { value: 0 },
     uBurst: { value: 0 },
     uHit: { value: new Vector3(0, 0, -1) },
+    uSpread: { value: 1 },
+    uMindA: { value: 0 },
+    uMindB: { value: 1 },
+    uMindMix: { value: 0 },
+    uMindTurn: { value: 0 },
   };
   const r = rng(99);
   const texture = (data: Float32Array<ArrayBuffer>) => {
@@ -633,6 +667,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   );
   shards.frustumCulled = false;
   const cycle = createCycle();
+  const mind = createMind();
   const back = new Quaternion();
   const unit = new Vector3();
 
@@ -658,6 +693,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       const g = palms.geometry;
       g.setAttribute("position", new BufferAttribute(m.near, 3));
       g.setAttribute("aFar", new BufferAttribute(m.far, 3));
+      g.setAttribute("aCuff", new BufferAttribute(m.cuff, 1));
       g.setAttribute("aNormal", new BufferAttribute(m.normal, 3));
       g.setIndex(new BufferAttribute(m.index, 1));
       handy = true;
@@ -724,7 +760,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     return m;
   });
 
-  const lineUniforms = { ...base, uAlpha: { value: 0 } };
+  const lineUniforms = { ...base, uOrb: shardUniforms.uOrb, uAlpha: { value: 0 } };
   const lines = new LineSegments(
     new BufferGeometry(),
     new ShaderMaterial({
@@ -877,6 +913,13 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     cycle.hold(near >= REACH);
     if (!still) cycle.step(dt, worldly > 0.9 && presence > 0.6);
     base.uBurst.value = cycle.burst;
+    // Smaller explosions in the hands, so the pieces stay above them.
+    base.uSpread.value = near >= REACH ? 0.55 : 0.62;
+    if (!still) mind.step(dt, near >= REACH);
+    base.uMindA.value = mind.a;
+    base.uMindB.value = mind.b;
+    base.uMindMix.value = mind.mix;
+    base.uMindTurn.value = mind.turn;
     orbOf(near === WORLD || near >= REACH ? near : WORLD, shardUniforms.uOrb.value);
     shards.visible = worldly > 0.01 && presence > 0.05;
     palms.visible = handy && holding > 0.01 && presence > 0.05;

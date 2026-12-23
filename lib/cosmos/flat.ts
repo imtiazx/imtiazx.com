@@ -5,6 +5,7 @@ import { BODIES, bodies, createSatellites } from "@/lib/bodies";
 import { loadBrain } from "@/lib/brain";
 import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
 import { ORB, loadHands } from "@/lib/hands";
+import { createMind } from "@/lib/minds";
 import { createCycle, flown } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
@@ -59,6 +60,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   let wasX = -9999;
   let vx = 0;
   const cycle = createCycle();
+  const mind = createMind();
   let eye = { angle: 0, cp: 1, sp: 0 };
   let gone = false;
   const later = setTimeout(() => {
@@ -152,7 +154,10 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     cycle.hold(near >= REACH);
     if (!still) cycle.step(dt, (near >= REACH || (near === WORLD && route.rest() > 0.9)) && presence > 0.6);
     const orb = a === WORLD ? { x: 0, y: 0, z: 0, r: 1 } : ORB;
-    const wa = (a === WORLD || a >= REACH) && cycle.burst > 0;
+    if (!still) mind.step(dt, near >= REACH);
+    const thinking = a >= REACH;
+    const spread = thinking ? 0.55 : 0.62;
+    const wa = thinking || (a === WORLD && cycle.burst > 0);
     vx += ((px > -999 && wasX > -999 ? (px - wasX) / Math.max(dt, 0.008) : 0) - vx) * 0.4;
     wasX = px;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -172,22 +177,26 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       const arc = Math.sin(e * 3.14159) * 1.1;
       const fa = (A.phase[i] + time) % 1;
       const fb = (B.phase[i] + time) % 1;
-      let ax = along(A, j, fa);
-      let ay = along(A, j + 1, fa);
-      let az = along(A, j + 2, fa);
-      if (wa) {
-        const [u, v, q] = [(ax - orb.x) / orb.r, (ay - orb.y) / orb.r, (az - orb.z) / orb.r];
-        const l = Math.hypot(u, v, q);
-        if (l > 0.93 && l < 1.09) {
-          const o = burstAt(u / l, v / l, q / l) * (0.16 + rand[i * 4 + 1] * 0.62) * orb.r;
-          ax += u * o;
-          ay += v * o;
-          az += q * o;
-        }
-      }
+      const ax = along(A, j, fa);
+      const ay = along(A, j + 1, fa);
+      const az = along(A, j + 2, fa);
       let x = ax + (along(B, j, fb) - ax) * e + (rand[i * 4 + 1] - 0.5) * arc;
       let y = ay + (along(B, j + 1, fb) - ay) * e + (rand[i * 4 + 2] - 0.5) * arc;
       let z = az + (along(B, j + 2, fb) - az) * e + (rand[i * 4 + 3] - 0.5) * arc;
+      if (wa) {
+        const [u, v, q] = [(x - orb.x) / orb.r, (y - orb.y) / orb.r, (z - orb.z) / orb.r];
+        const l = Math.hypot(u, v, q);
+        const skin = l > 0.93 && l < 1.09;
+        const o = skin && cycle.burst > 0 ? burstAt(u / l, v / l, q / l) * (0.16 + rand[i * 4 + 1] * 0.62) * spread : 0;
+        // What drifts up from the palms eases into the new shape. The rest snaps to it.
+        const moving = A.flow[j] !== 0;
+        const into = !thinking || l > 1.7 ? 0 : moving ? Math.min(1, Math.max(0, (1.7 - l) / 0.65)) : l < 1.1 ? 1 : 0;
+        const [mu, mv, mq] = into > 0 ? mind.at(u, v, q) : [u, v, q];
+        const much = into || (o ? 1 : 0);
+        x += (mu * (1 + o) - u) * orb.r * much;
+        y += (mv * (1 + o) - v) * orb.r * much;
+        z += (mq * (1 + o) - q) * orb.r * much;
+      }
       if (enter < 1) {
         x += ((rand[i * 4 + 1] - 0.5) * 6 - x) * (1 - enter);
         y += ((rand[i * 4 + 2] - 0.5) * 6 - y) * (1 - enter);
@@ -228,10 +237,18 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const at2 = (q: number): [number, number] => {
-        const rx = lines[q] * cos + lines[q + 2] * sin;
-        const z0 = lines[q + 2] * cos - lines[q] * sin;
-        const ry = lines[q + 1] * cp - z0 * sp;
-        const d = 1 / (1 + (z0 * cp + lines[q + 1] * sp) * 0.3);
+        let [x, y, z] = [lines[q], lines[q + 1], lines[q + 2]];
+        if (near >= REACH) {
+          const [u, v, t] = [(x - ORB.x) / ORB.r, (y - ORB.y) / ORB.r, (z - ORB.z) / ORB.r];
+          if (Math.hypot(u, v, t) < 1.05) {
+            const p = mind.at(u, v, t);
+            [x, y, z] = [ORB.x + p[0] * ORB.r, ORB.y + p[1] * ORB.r, ORB.z + p[2] * ORB.r];
+          }
+        }
+        const rx = x * cos + z * sin;
+        const z0 = z * cos - x * sin;
+        const ry = y * cp - z0 * sp;
+        const d = 1 / (1 + (z0 * cp + y * sp) * 0.3);
         return [spot.x + rx * spot.scale * d, spot.y + ry * spot.scale * d];
       };
       ctx.globalAlpha =

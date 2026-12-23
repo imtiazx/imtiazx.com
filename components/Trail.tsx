@@ -18,6 +18,7 @@ export function Trail() {
   const path = usePathname().replace(/(.)\/$/, "$1");
   const [stops, setStops] = useState<Stop[]>([]);
   const [at, setAt] = useState(0);
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => {
     const found = [...document.querySelectorAll<HTMLElement>("[data-stop]")].map((el) => ({ el, name: el.dataset.stop! }));
@@ -31,13 +32,22 @@ export function Trail() {
       if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) now = found.length - 1;
       setAt(now);
     };
+    let rest: ReturnType<typeof setTimeout>;
     const queue = () => (queued ||= requestAnimationFrame(read));
+    // Shows while you scroll, then gets out of the way.
+    const roll = () => {
+      queue();
+      setMoving(true);
+      clearTimeout(rest);
+      rest = setTimeout(() => setMoving(false), 1100);
+    };
     read();
-    addEventListener("scroll", queue, { passive: true });
+    addEventListener("scroll", roll, { passive: true });
     addEventListener("resize", queue);
     return () => {
       cancelAnimationFrame(queued);
-      removeEventListener("scroll", queue);
+      clearTimeout(rest);
+      removeEventListener("scroll", roll);
       removeEventListener("resize", queue);
     };
   }, [path]);
@@ -62,7 +72,7 @@ export function Trail() {
         {leaf && <span key={leaf}>{leaf}</span>}
       </p>
       {stops.length > 2 && (
-        <nav className="trail" aria-label="On this page">
+        <nav className="trail" data-moving={moving} aria-label="On this page">
           {stops.map((s, i) => (
             <button key={s.name} type="button" aria-current={i === at ? "location" : undefined} data-done={i < at} onClick={() => go(i)}>
               <span>{s.name}</span>

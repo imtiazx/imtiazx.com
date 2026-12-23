@@ -8,16 +8,19 @@ export interface Place {
   (w: number, h: number): { x: number; y: number; scale: number; pin?: boolean };
 }
 
+/** The text column, 88rem wide. The type grows on big monitors, see the top of globals.css. */
+const column = (w: number) => Math.min(w, 88 * (w < 1800 ? 16 : Math.min(24, Math.max(16, w * 0.009))));
+
 export const places = {
   side: ((w, h) =>
     w >= 900
-      ? { x: w * 0.755, y: h * 0.5, scale: Math.min(w * 0.182, h * 0.36) }
+      ? { x: w * 0.5 + column(w) * 0.25, y: h * 0.5, scale: Math.min(column(w) * 0.17, h * 0.33) }
       : { x: w * 0.5, y: 60 + h * 0.19, scale: Math.min(w * 0.36, h * 0.17) }) as Place,
-  /** The opening. Smaller, so its moons have room to run. */
+  /** The opening. Second to the headline, on purpose. */
   hero: ((w, h) =>
     w >= 900
-      ? { x: w * 0.712, y: h * 0.51, scale: Math.min(w * 0.14, h * 0.262) }
-      : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.25, h * 0.135) }) as Place,
+      ? { x: w * 0.5 + column(w) * 0.235, y: h * 0.51, scale: Math.min(column(w) * 0.118, h * 0.21) }
+      : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.23, h * 0.125) }) as Place,
   /** Filling the screen. */
   wide: ((w, h) => ({ x: w * 0.5, y: h * 0.42, scale: Math.max(w * 0.42, h * 0.46) })) as Place,
   /** Far behind the text, sinking into a corner. */
