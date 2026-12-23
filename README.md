@@ -6,8 +6,10 @@ The site is one field of dots that keeps changing its mind. It opens as a glass
 world of connected ideas with eight small mesh moons, one for each thing Imtiaz
 cares about. It gets built, cracks, bursts open and gets built again, then turns
 into a bell curve, a network, a human brain, two cubes that Ramanujan would
-recognize and a galaxy. Every page ends with two human hands putting the broken
-world back together. All 51,870 dots are on their own springs,
+recognize and a galaxy. Every page ends with two human hands holding ten strings.
+On them hangs a story that starts as a single dot and becomes a universe, DNA, a
+brain, a neural network, a chip, a bitcoin, a market and a lock. The strings can be
+played. Press and hold to crush it all back into a dot, then let go. All 51,870 dots are on their own springs,
 solved on the graphics card, with a 2D fallback for devices without one.
 
 Nothing needs typing or clicking. Moving the pointer lifts the glass, nudges
@@ -58,6 +60,11 @@ the same id. In the Lab, set `film` on the entry in `content/lab.ts`.
 
 Visitors on data saver or reduced motion get the poster and a play button.
 
+### Add an act for the hands
+
+Add a recipe to `lib/acts.ts` and its name and line to `content/story.ts`, in the
+same place in both lists. At most 640 triangles.
+
 ### Add a stop to the route
 
 The name next to the logo and the dots on the right come from the page itself.
@@ -75,7 +82,9 @@ Images are resized ahead of time. Save two WebP files named
 | `lib/formations.ts` | The shapes the dots can take |
 | `lib/world.ts` | The opening shape, and the timing of its build and break |
 | `lib/bodies.ts` | The eight moons: neural network, blockchain, shield, lens, gear, terminal, fork and chip |
-| `lib/minds.ts` | What the hands hold: six shapes it moves between |
+| `lib/acts.ts` | The nine shapes the hands hold |
+| `lib/story.ts` | Runs them: timing, strings, press and hold |
+| `lib/screen.ts` | Lets only one film play at a time |
 | `lib/hands.ts` | The two hands at the end of every page |
 | `lib/cosmos/` | The engine: three.js, the 2D fallback, and the state they share |
 | `lib/loose.ts` | The spring physics for headlines, buttons and everything else |
