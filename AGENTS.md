@@ -32,6 +32,12 @@ if the joke is removed. The resume stays straight.
 - Apricot by day, deep space by night. Tokens are at the top of
   `app/globals.css`. The project panels carry their own colors.
 - Menu labels and roles are one word each.
+- The story: he breaks the world at the top, human hands hold it at the bottom.
+  Dots are people, mesh is machines. Keep the words few.
+- No labels in the opening. The moons have to explain themselves.
+- Every page says where you are (`data-stop`) and where to go next (`NextStop`).
+- Two columns line up everywhere: use `--halves`.
+- Text never slides in sideways. It read as misaligned.
 - Visitors should not have to type or click to see the best parts.
 - Say agents, never robots: the work is software, not physical AI.
 - Everything may be disturbed, and everything returns to its place. That is the
@@ -45,6 +51,11 @@ if the joke is removed. The resume stays straight.
 - `lib/cosmos/gl.ts` is three.js with custom shaders: 51,870 points on capable
   devices, fewer if frames run late. Shapes are textures. One pass moves every
   point on its own spring, the next draws them.
+- `lib/bodies.ts` builds the moons and moves them for both engines. All share one
+  pace, so they never pile up. The bodies are nearly solid and drawn in two passes,
+  behind the world and in front of it.
+- The hands belong to the empty `.hands` box in the footer. Their place is `pin`ned,
+  so they scroll with the page and never overlap another section.
 - `lib/cosmos/route.ts` picks the shape: scrolling slides along `sequence`, longer
   jumps hop straight there.
 - `lib/world.ts` times the opening: whole, straining, burst, rebuilt. It fires a

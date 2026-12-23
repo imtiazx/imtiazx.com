@@ -39,7 +39,7 @@ function Panel({ slug, children, note }: { slug: string; children: ReactNode; no
 
 export function AfterHours() {
   return (
-    <section className="section" id="builds">
+    <section className="section" id="builds" data-stop="Builds">
       <div className="wrap split-head">
         <Loose text="Then I go home and build more." />
         <p className="lead">

@@ -5,7 +5,7 @@ import { years } from "@/content/career";
 /** On wide screens, scrolling down travels sideways through the years. */
 export function Years() {
   return (
-    <section className="years" id="years" style={{ "--n": years.length } as React.CSSProperties}>
+    <section className="years" id="years" data-stop="Years" style={{ "--n": years.length } as React.CSSProperties}>
       <div className="years-pin">
         <div className="wrap years-head">
           <Loose text="Seven years, one of them imaginary." />

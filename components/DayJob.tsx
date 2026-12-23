@@ -3,7 +3,7 @@ import { duties } from "@/content/dayjob";
 
 export function DayJob() {
   return (
-    <section className="wrap section" id="day-job">
+    <section className="wrap section" id="day-job" data-stop="Work">
       <div className="split-head">
         <Loose text="My day job is introducing agents to engineers." />
         <p className="lead">
@@ -15,12 +15,14 @@ export function DayJob() {
       <ul className="duties">
         {duties.map((d) => (
           <li key={d.system}>
-            <h3>{d.system}</h3>
+            <div className="duty-name">
+              <h3>{d.system}</h3>
+              {d.maker !== d.system && <p>by {d.maker}</p>}
+            </div>
             <div>
               <p className="duty-line">{d.line}</p>
               <p>{d.body}</p>
             </div>
-            <p className="duty-maker">{d.maker !== d.system && `by ${d.maker}`}</p>
           </li>
         ))}
       </ul>

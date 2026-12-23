@@ -34,9 +34,5 @@ export function createRoute() {
       const a = Math.floor(at);
       return { a, b: a + 1, mix: at - a };
     },
-    /** Runs a change between two shapes now. Used to swap one word for the next. */
-    again(from: number, to: number) {
-      hop = { a: from, b: to, t: 0 };
-    },
   };
 }

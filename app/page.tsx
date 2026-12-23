@@ -6,14 +6,16 @@ import { Reel } from "@/components/Reel";
 import { Stage } from "@/components/Stage";
 import { Years } from "@/components/Years";
 
+// One story, in order: what I do, what I build, proof that it moves, your turn,
+// how I got here, and the paperwork.
 export default function Home() {
   return (
     <main id="main">
       <Stage />
       <DayJob />
-      <Puzzle />
       <AfterHours />
       <Reel />
+      <Puzzle />
       <Years />
       <Receipts />
     </main>

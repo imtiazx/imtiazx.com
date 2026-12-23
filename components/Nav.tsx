@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { sound } from "@/lib/sound";
 import { Icon } from "./Icon";
+import { Trail } from "./Trail";
 
 const links = [
   { href: "/#builds", label: "Builds" },
@@ -106,6 +107,7 @@ export function Nav() {
         <Link href="/" className="logo" aria-label="imtiazx, home">
           imtiaz<span>x</span>
         </Link>
+        <Trail />
         <nav id="site-menu" aria-label="Main">
           {links.map((l) => (
             <Link

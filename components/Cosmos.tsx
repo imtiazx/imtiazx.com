@@ -2,12 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { greetings } from "@/content/site";
-import { BEHIND, bus, hooks, places, respell } from "@/lib/cosmos/bus";
+import { BEHIND, bus, places } from "@/lib/cosmos/bus";
 import type { Engine } from "@/lib/cosmos/engine";
 import { hasGPU } from "@/lib/gpu";
 import { mess } from "@/lib/loose";
-import { GALAXY, WORD, setWord } from "@/lib/formations";
+import { GALAXY, REACH } from "@/lib/formations";
+import { sound } from "@/lib/sound";
 
 /**
  * The points behind every page. Loads after the text is on screen, prefers
@@ -29,44 +29,43 @@ export function Cosmos() {
     }
   }, [path]);
 
-  // The contact section closes every page, and says hello in a few languages.
+  // Every page ends with two hands. They belong to a box in the footer, travel
+  // with it, and close around the world as it scrolls into view.
   useEffect(() => {
-    // On phones the shape sits above the heading, so it leaves once that scrolls away.
-    const slim = innerWidth < 900;
-    const el = document.querySelector(slim ? "#hello h2" : "#hello");
+    const el = document.querySelector(".hands");
     if (!el) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let turn = 0;
-    let talk: ReturnType<typeof setInterval> | undefined;
-    let was: Pick<typeof bus, "shape" | "place" | "presence"> | null = null;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          was = { shape: bus.shape, place: bus.place, presence: bus.presence };
-          bus.shape = WORD;
-          bus.place = places.side;
-          bus.presence = 1;
-          bus.grab = true;
-          clearInterval(talk);
-          if (!calm)
-            talk = setInterval(() => {
-              turn = (turn + 1) % greetings.length;
-              setWord(greetings[turn]);
-              respell();
-            }, 3300);
-        } else if (was) {
-          clearInterval(talk);
-          Object.assign(bus, was.shape === WORD ? { shape: GALAXY, place: places.sky, presence: BEHIND } : was);
-          bus.grab = false;
-          was = null;
-        }
-      },
-      { rootMargin: slim ? "-38% 0px -5% 0px" : "-55% 0px -20% 0px" },
-    );
-    io.observe(el);
+    let queued = 0;
+    let on = false;
+    const glued = (w: number) => {
+      const b = el.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height * 0.49, scale: Math.min(b.width * (w < 900 ? 0.44 : 0.47), b.height * 0.54), pin: true };
+    };
+    const read = () => {
+      queued = 0;
+      const b = el.getBoundingClientRect();
+      const k = (innerHeight * 0.66 - b.top) / (innerHeight * 0.42);
+      if (k > 0 && b.bottom > 0) {
+        on = true;
+        bus.shape = REACH + Math.min(1, k) ** 1.4;
+        bus.place = glued;
+        bus.presence = 1;
+        bus.grab = true;
+      } else if (on) {
+        on = false;
+        bus.shape = GALAXY;
+        bus.place = places.sky;
+        bus.presence = BEHIND;
+        bus.grab = false;
+      }
+    };
+    const queue = () => (queued ||= requestAnimationFrame(read));
+    read();
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
     return () => {
-      clearInterval(talk);
-      io.disconnect();
+      cancelAnimationFrame(queued);
+      removeEventListener("scroll", queue);
+      removeEventListener("resize", queue);
     };
   }, [path]);
 
@@ -98,8 +97,6 @@ export function Cosmos() {
         engine = createFlat(fresh());
       }
       box.dataset.ready = "true";
-      hooks.respell = () => engine?.respell();
-      hooks.project = engine.project;
       document.documentElement.dataset.engine = box.querySelector("canvas")!.getContext("2d") ? "flat" : "gl";
     };
     const boot = setTimeout(start, 30);
@@ -133,9 +130,10 @@ export function Cosmos() {
       if (!down) return;
       engine?.hold(false);
       if (down.moved < 6) {
-        engine?.pulse(e.clientX, e.clientY);
-        // Break the world and the page goes with it. Both recover.
-        if (bus.shape < 0.5) mess();
+        // Break the world and the page goes with it. Break a moon and only it does.
+        const broke = engine?.pulse(e.clientX, e.clientY);
+        if (broke === "world") mess();
+        else if (broke) sound.tap();
       }
       down = null;
       document.documentElement.classList.remove("grabbing");
@@ -154,8 +152,6 @@ export function Cosmos() {
 
     return () => {
       gone = true;
-      hooks.respell = () => {};
-      hooks.project = null;
       clearTimeout(boot);
       engine?.destroy();
       removeEventListener("pointerdown", onDown);

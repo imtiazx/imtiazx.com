@@ -1,5 +1,7 @@
 import { world as shell } from "./world";
+import { onOrbit, orbits } from "./bodies";
 import { BRAIN_UNIT, brain as anatomy } from "./brain";
+import { ORB, hands as palms } from "./hands";
 
 // Shapes for the point field. Every shape describes the same N points, so the
 // field can glide from any one to the next. Coordinates are roughly -1..1.
@@ -13,7 +15,8 @@ export type FormationId =
   | "cubesA"
   | "cubesB"
   | "galaxy"
-  | "word";
+  | "reach"
+  | "hold";
 
 export const INK = 0;
 export const BRAND = 1;
@@ -63,32 +66,6 @@ const put = (f: Formation, i: number, x: number, y: number, z: number, tone = IN
   f.tone[i] = tone;
 };
 
-/** Fills `out` with spots inside some text, drawn off screen and sampled. Units are arbitrary. */
-function letters(lines: string[], r: () => number, count: number) {
-  const size = 96;
-  const c = document.createElement("canvas");
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  const font = `800 ${size}px ${getComputedStyle(document.body).fontFamily}`;
-  ctx.font = font;
-  const width = Math.max(...lines.map((l) => ctx.measureText(l).width), size);
-  c.width = Math.ceil(width) + 24;
-  c.height = Math.ceil(lines.length * size * 1.3) + 8;
-  ctx.font = font;
-  ctx.textBaseline = "top";
-  ctx.textAlign = "center";
-  lines.forEach((l, i) => ctx.fillText(l, c.width / 2, 8 + i * size * 1.3));
-  const { data } = ctx.getImageData(0, 0, c.width, c.height);
-  const on: number[] = [];
-  for (let i = 3; i < data.length; i += 4) if (data[i] > 120) on.push(i >> 2);
-  const out = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) {
-    const k = on.length ? on[Math.floor(r() * on.length)] : 0;
-    out[i * 2] = (k % c.width) + r() - c.width / 2;
-    out[i * 2 + 1] = Math.floor(k / c.width) + r() - c.height / 2;
-  }
-  return { out, width: c.width, height: c.height };
-}
-
 /** Shell, signals and a small galaxy at the heart. The glass itself is drawn by the engine. */
 function world(n: number): Formation {
   const f = blank(n);
@@ -122,41 +99,14 @@ function world(n: number): Formation {
       for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = nodes[v][c] * 0.66;
       f.phase[i] = (v * 0.37) % 1 + r() * r() * 0.16;
     } else {
-      // Two thin orbits.
-      const outer = r() < 0.62;
-      const a = r() * 6.2832;
-      const q = (outer ? 1.44 : 1.27) + gaussian(r) * (outer ? 0.022 : 0.007);
-      const x = Math.cos(a) * q;
-      const z = Math.sin(a) * q;
-      const t = outer ? 0.34 : -0.52;
-      put(f, i, x * Math.cos(t), x * Math.sin(t) + z * 0.16 + gaussian(r) * 0.004, z, r() < 0.08 ? BRAND : outer ? FAINT : INK);
+      // The tracks the small bodies run on.
+      const o = orbits[Math.floor(r() * orbits.length)];
+      const dust = r() < 0.3;
+      const [x, y, z] = onOrbit(o, r() * 6.2832, o.r + gaussian(r) * (dust ? 0.05 : 0.004));
+      put(f, i, x, y + gaussian(r) * (dust ? 0.02 : 0.002), z, r() < 0.06 ? BRAND : dust ? FAINT : INK);
     }
   }
   if (small) f.lines = new Float32Array(edges.flatMap(([a, b]) => [...nodes[a], ...nodes[b]]));
-  return f;
-}
-
-/** A word, spelled in dots. */
-let spelled = "hello";
-export function setWord(text: string) {
-  spelled = text;
-}
-function word(n: number): Formation {
-  const f = blank(n);
-  const r = rng(1984);
-  // Break long text into the fewest lines that keep it readable.
-  const lines: string[] = [];
-  for (const w of spelled.split(/\s+/).filter(Boolean)) {
-    const end = lines.length - 1;
-    if (end >= 0 && (lines[end] + " " + w).length <= 9) lines[end] += ` ${w}`;
-    else lines.push(w);
-  }
-  const { out, width, height } = letters(lines, r, n);
-  const s = Math.min(2.35 / width, 1.75 / height);
-  for (let i = 0; i < n; i++) {
-    const z = r() < 0.7 ? -0.1 : (r() * 2 - 1) * 0.1;
-    put(f, i, out[i * 2] * s, out[i * 2 + 1] * s, z, r() < 0.16 ? BRAND : INK);
-  }
   return f;
 }
 
@@ -380,6 +330,100 @@ function galaxy(n: number): Formation {
   return f;
 }
 
+/**
+ * The end of the story: two hands and the world they keep whole. People are
+ * dots, machines are mesh, and the orange ones run from the palms up into it.
+ */
+function held(n: number, together: boolean): Formation {
+  const f = blank(n);
+  const r = rng(2027);
+  const { nodes, edges } = shell();
+  const orb = (v: number[], k = 1): [number, number, number] => [ORB.x + v[0] * ORB.r * k, ORB.y + v[1] * ORB.r * k, ORB.z + v[2] * ORB.r * k];
+  // A small knowledge graph lives inside.
+  const ideas = Array.from({ length: 17 }, () => {
+    const y = r() * 2 - 1;
+    const a = r() * 6.2832;
+    const q = Math.sqrt(1 - y * y);
+    const d = 0.2 + r() * 0.5;
+    return [Math.cos(a) * q * d, y * d, Math.sin(a) * q * d];
+  });
+  const links: [number, number][] = [];
+  ideas.forEach((p, i) =>
+    ideas
+      .map((q, j) => [Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), j])
+      .sort((x, y) => x[0] - y[0])
+      .slice(1, 4)
+      .forEach(([, j]) => i < j && links.push([i, j])),
+  );
+  const small = n < 9000;
+  const skin = palms && (together ? palms.near : palms.far);
+  for (let i = 0; i < n; i++) {
+    const k = r();
+    if (k < (small ? 0.5 : 0.4)) {
+      if (!skin || !palms) {
+        put(f, i, (r() < 0.5 ? -1 : 1) * (0.3 + r() * 0.5), 0.1 + r() * 0.8, 0, GHOST);
+        continue;
+      }
+      const t = Math.floor(r() * (palms.index.length / 3)) * 3;
+      let u = r();
+      let v = r();
+      if (u + v > 1) [u, v] = [1 - u, 1 - v];
+      const [a, b, c] = [palms.index[t] * 3, palms.index[t + 1] * 3, palms.index[t + 2] * 3];
+      const mix = (q: number) => skin[a + q] + (skin[b + q] - skin[a + q]) * u + (skin[c + q] - skin[a + q]) * v;
+      // Brightest where the surface turns away, which is what draws the outline.
+      const rim = 1 - Math.abs(palms.normal[a + 2]);
+      const y = mix(1);
+      const cuff = Math.min(1, Math.max(0, ((together ? 0.86 : 1.2) - y) / 0.3));
+      put(f, i, mix(0), y, mix(2), r() < rim * rim * 0.75 * cuff ? INK : GHOST);
+    } else if (k < (small ? 0.58 : 0.52)) {
+      // Warmth, rising from the palms into the world.
+      const s = skin && palms ? Math.floor((r() * skin.length) / 3) * 3 : -1;
+      const from = s >= 0 ? [skin![s], skin![s + 1], skin![s + 2]] : [0, 0.6, 0];
+      const to = orb(ideas[Math.floor(r() * ideas.length)]);
+      if (from[1] > 0.55) from[1] = 0.3 + r() * 0.2;
+      put(f, i, from[0], from[1], from[2], BRAND);
+      for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = to[c] - from[c];
+      f.phase[i] = r();
+    } else if (k < 0.7) {
+      const v = nodes[Math.floor(r() * nodes.length)];
+      put(f, i, ...orb(v.map((c) => c + gaussian(r) * 0.02)), INK);
+    } else if (k < 0.82) {
+      const [a, b] = edges[Math.floor(r() * edges.length)];
+      const t = r();
+      const p = nodes[a].map((c, q) => c + (nodes[b][q] - c) * t);
+      const l = Math.hypot(...p);
+      put(f, i, ...orb(p.map((c) => c / l)), INK);
+    } else if (k < 0.93) {
+      const v = ideas[Math.floor(r() * ideas.length)];
+      const m = 0.035 * Math.cbrt(r());
+      const a = r() * 6.2832;
+      const c = r() * 2 - 1;
+      const q = Math.sqrt(1 - c * c);
+      put(f, i, ...orb([v[0] + Math.cos(a) * q * m * 1.6, v[1] + c * m * 1.6, v[2] + Math.sin(a) * q * m * 1.6]), r() < 0.7 ? BRAND : INK);
+    } else {
+      const [a, b] = links[Math.floor(r() * links.length)];
+      const p = orb(ideas[a]);
+      const q = orb(ideas[b]);
+      put(f, i, ...p, BRAND);
+      for (let c = 0; c < 3; c++) f.flow[i * 3 + c] = q[c] - p[c];
+      f.phase[i] = r();
+    }
+  }
+  const out = links.flatMap(([a, b]) => [...orb(ideas[a]), ...orb(ideas[b])]);
+  if (small) {
+    out.push(...edges.flatMap(([a, b]) => [...orb(nodes[a]), ...orb(nodes[b])]));
+    if (skin && palms)
+      for (let t = 0; t < palms.index.length; t += 3) {
+        // Only edges that sit on an outline, so the hands read as a drawing.
+        const [a, b] = [palms.index[t] * 3, palms.index[t + 1] * 3];
+        if (Math.abs(palms.normal[a + 2]) > 0.42 || skin[a + 1] > (together ? 0.84 : 1.18)) continue;
+        out.push(skin[a], skin[a + 1], skin[a + 2], skin[b], skin[b + 1], skin[b + 2]);
+      }
+  }
+  f.lines = new Float32Array(out);
+  return f;
+}
+
 export const formations: Record<FormationId, (n: number) => Formation> = {
   world,
   distribution,
@@ -389,7 +433,8 @@ export const formations: Record<FormationId, (n: number) => Formation> = {
   cubesA: (n) => cubes(n, false),
   cubesB: (n) => cubes(n, true),
   galaxy,
-  word,
+  reach: (n) => held(n, false),
+  hold: (n) => held(n, true),
 };
 
 /** The order shapes appear in. The bus addresses them by position. */
@@ -402,11 +447,15 @@ export const sequence: FormationId[] = [
   "cubesA",
   "cubesB",
   "galaxy",
-  "word",
+  "reach",
+  "hold",
 ];
 export const GALAXY = 7;
 export const BRAIN = 4;
 export const WORLD = 0;
-export const WORD = 8;
+/** Hands apart, then together. */
+export const REACH = 8;
+export const HOLD = 9;
+export const LAST = 9;
 /** Shapes that are solid objects may turn freely. Charts drift back to face you. */
-export const solid = (i: number) => (i === 0 || i >= 3) && i !== WORD;
+export const solid = (i: number) => (i === 0 || i >= 3) && i < REACH;

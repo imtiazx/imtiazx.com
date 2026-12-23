@@ -1,8 +1,10 @@
 // The same show on a plain 2D canvas, for devices without usable WebGL.
 // It draws 1,729 points, which is one of the better numbers.
 
+import { BODIES, bodies, createSatellites } from "@/lib/bodies";
 import { loadBrain } from "@/lib/brain";
-import { BRAIN, WORD, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { ORB, loadHands } from "@/lib/hands";
 import { createCycle, flown } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
@@ -51,14 +53,18 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   const route = createRoute();
   let chaos = 0;
   let drift = 0;
-  let before: Formation | null = null;
+  const moons = createSatellites();
+  const wire = bodies().edges;
+  let pin = 4;
+  let wasX = -9999;
+  let vx = 0;
   const cycle = createCycle();
   let eye = { angle: 0, cp: 1, sp: 0 };
   let gone = false;
-  const later = setTimeout(
-    () => void loadBrain().then((m) => m && !gone && cache.delete(sequence[BRAIN])),
-    1200,
-  );
+  const later = setTimeout(() => {
+    void loadBrain().then((m) => m && !gone && cache.delete(sequence[BRAIN]));
+    void loadHands().then((m) => m && !gone && [REACH, HOLD].forEach((i) => cache.delete(sequence[i])));
+  }, 1200);
   let presence = 0;
   let intro = still ? 1 : 0;
   let clock = 0;
@@ -96,10 +102,11 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
     intro = Math.min(1, intro + dt / 2);
-    const { a, b, mix } = route.step(dt, still, WORD);
+    const { a, b, mix } = route.step(dt, still, LAST);
     const goal = bus.place(w, h);
     spot.x += (goal.x - spot.x) * ease(4);
-    spot.y += (goal.y - spot.y) * ease(4);
+    pin = goal.pin ? Math.min(60, pin + dt * 40) : 4;
+    spot.y += (goal.y - spot.y) * ease(pin);
     spot.scale += (goal.scale - spot.scale) * ease(4);
     presence += (bus.presence - presence) * ease(5);
     const near = route.near();
@@ -114,7 +121,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       }
     }
     chaos = Math.max(0, chaos - dt / 3.4);
-    const pull = 46 * ((1 - chaos) ** 2.2);
+    const pull = 46 * (1 - chaos) ** 2.2;
     const slip = 0.88 + chaos * 0.09;
     if (!held) {
       idle += dt;
@@ -130,7 +137,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     twistV = (twistV + (spinX * 0.16 - twist) * 90 * dt) * Math.exp(-dt * 5);
     twist += twistV * dt;
 
-    const A = a === b && before ? before : get(a);
+    const A = get(a);
     const B = get(b);
     const enter = 1 - (1 - intro) ** 4;
     const loose = solid(near) ? 1 : 0.32;
@@ -142,8 +149,12 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const sp = Math.sin(pitch);
     const time = clock * 0.14;
     eye = { angle, cp, sp };
-    if (!still) cycle.step(dt, near === WORLD && route.rest() > 0.9 && presence > 0.6);
-    const wa = a === WORLD && cycle.burst > 0;
+    cycle.hold(near >= REACH);
+    if (!still) cycle.step(dt, (near >= REACH || (near === WORLD && route.rest() > 0.9)) && presence > 0.6);
+    const orb = a === WORLD ? { x: 0, y: 0, z: 0, r: 1 } : ORB;
+    const wa = (a === WORLD || a >= REACH) && cycle.burst > 0;
+    vx += ((px > -999 && wasX > -999 ? (px - wasX) / Math.max(dt, 0.008) : 0) - vx) * 0.4;
+    wasX = px;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = brand;
@@ -165,12 +176,13 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       let ay = along(A, j + 1, fa);
       let az = along(A, j + 2, fa);
       if (wa) {
-        const l = Math.hypot(ax, ay, az);
+        const [u, v, q] = [(ax - orb.x) / orb.r, (ay - orb.y) / orb.r, (az - orb.z) / orb.r];
+        const l = Math.hypot(u, v, q);
         if (l > 0.93 && l < 1.09) {
-          const o = 1 + burstAt(ax / l, ay / l, az / l) * (0.16 + rand[i * 4 + 1] * 0.62);
-          ax *= o;
-          ay *= o;
-          az *= o;
+          const o = burstAt(u / l, v / l, q / l) * (0.16 + rand[i * 4 + 1] * 0.62) * orb.r;
+          ax += u * o;
+          ay += v * o;
+          az += q * o;
         }
       }
       let x = ax + (along(B, j, fb) - ax) * e + (rand[i * 4 + 1] - 0.5) * arc;
@@ -211,7 +223,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     }
 
     const { lines } = get(near);
-    const part = route.rest() * presence * intro;
+    const part = (a >= REACH ? 1 : route.rest()) * presence * intro;
     if (lines.length && part > 0.02) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
@@ -222,7 +234,9 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         const d = 1 / (1 + (z0 * cp + lines[q + 1] * sp) * 0.3);
         return [spot.x + rx * spot.scale * d, spot.y + ry * spot.scale * d];
       };
-      ctx.globalAlpha = part * (near === 3 ? 0.25 : near === BRAIN ? 0.34 : near === WORLD ? 0.3 * (1 - cycle.burst) : 0.5);
+      ctx.globalAlpha =
+        part *
+        (near === 3 ? 0.25 : near === BRAIN ? 0.34 : near === WORLD || near >= REACH ? 0.3 * (1 - cycle.burst * 0.8) : 0.5);
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -246,7 +260,38 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         ctx.fillRect(out[i * 3] - s / 2, out[i * 3 + 1] - s / 2, s, s);
       }
     }
+    if (near === WORLD && part > 0.02) drawMoons(dt, part);
     ctx.globalAlpha = 1;
+  };
+
+  const drawMoons = (dt: number, part: number) => {
+    moons.step(dt, { face, x: spot.x, y: spot.y, scale: spot.scale, px, py, vx, vy: 0, burst: cycle.burst, still });
+    const { spot: at, turn, gone: apart } = moons;
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < BODIES; i++) {
+      const [x, y, z, size] = at.subarray(i * 4, i * 4 + 4);
+      ctx.globalAlpha = part * (z < 0 ? 0.95 : 0.4) * (1 - apart[i] * 0.4);
+      for (const [tone, e] of wire[i].entries()) {
+        ctx.strokeStyle = tone ? brand : ink;
+        ctx.beginPath();
+        for (let q = 0; q < e.length; q += 6) {
+          // Each line leaves in its own direction when the body breaks.
+          const g = ((q * 0.618) % 1) * 6.2832;
+          const f = apart[i] * (0.3 + ((q * 0.37) % 1));
+          for (let v = 0; v < 6; v += 3) {
+            const [a, b, c] = [e[q + v] + Math.cos(g) * f, e[q + v + 1] + Math.sin(g) * f, e[q + v + 2]];
+            const m = i * 9;
+            const vz = z + (turn[m + 2] * a + turn[m + 5] * b + turn[m + 8] * c) * size;
+            const d = 1 / (1 + vz * 0.3);
+            const sx = spot.x + (x + (turn[m] * a + turn[m + 3] * b + turn[m + 6] * c) * size) * spot.scale * d;
+            const sy = spot.y + (y + (turn[m + 1] * a + turn[m + 4] * b + turn[m + 7] * c) * size) * spot.scale * d;
+            if (v) ctx.lineTo(sx, sy);
+            else ctx.moveTo(sx, sy);
+          }
+        }
+        ctx.stroke();
+      }
+    }
   };
 
   const frame = (now: number) => {
@@ -290,14 +335,18 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       spinX = spinX * 0.5 - dx * k * 0.58;
       spinY = spinY * 0.5 - dy * k * 0.58;
     },
-    respell() {
-      before = cache.get(sequence[WORD]) ?? null;
-      cache.delete(sequence[WORD]);
-      if (route.near() === WORD) route.again(WORD, WORD);
-    },
     pulse(x, y) {
-      if (still) return;
-      if (route.near() === WORLD) return cycle.now();
+      if (still) return "";
+      const near = route.near();
+      const i = near === WORLD ? moons.under(x, y) : -1;
+      if (i >= 0) {
+        moons.smash(i);
+        return "body";
+      }
+      if (near === WORLD || near >= REACH) {
+        cycle.now();
+        return near === WORLD ? "world" : "body";
+      }
       for (let i = 0; i < N; i++) {
         const dx = out[i * 3] - x;
         const dy = out[i * 3 + 1] - y;
@@ -306,15 +355,9 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         push[i * 4 + 2] += (dx / m) * f;
         push[i * 4 + 3] += (dy / m) * f;
       }
+      return "";
     },
-    project(x, y, z) {
-      const l = Math.hypot(x, y, z);
-      const o = 1 + burstAt(x / l, y / l, z / l) * 0.32;
-      const [u, v, q] = face(x * o, y * o, z * o);
-      const d = 1 / (1 + q * 0.3);
-      return [spot.x + u * spot.scale * d, spot.y + v * spot.scale * d, d];
-    },
-    distance: (x, y) => Math.hypot(x - spot.x, y - spot.y) / spot.scale,
+    distance: (x, y) => (route.near() === WORLD && moons.under(x, y) >= 0 ? 0 : Math.hypot(x - spot.x, y - spot.y) / spot.scale),
     destroy() {
       gone = true;
       clearTimeout(later);

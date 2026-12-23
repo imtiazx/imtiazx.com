@@ -1,6 +1,8 @@
 import { Loose } from "@/components/Loose";
 import type { Metadata } from "next";
 import { FilmCut } from "@/components/FilmCut";
+import { GlideLink } from "@/components/GlideLink";
+import { NextStop } from "@/components/NextStop";
 import { Picture } from "@/components/Picture";
 import { experiments } from "@/content/lab";
 
@@ -12,13 +14,20 @@ export const metadata: Metadata = {
 export default function Lab() {
   return (
     <main id="main" className="page">
-      <header className="wrap case-head">
+      <header className="wrap case-head" data-stop="Lab">
         <Loose as="h1" text="Lab" />
         <p className="lead">Films, research, early AI art and one thing I&rsquo;m not telling you about yet.</p>
+        <nav className="lab-index" aria-label="In the Lab">
+          {experiments.map((e) => (
+            <a key={e.id} href={`#${e.id}`}>
+              {e.title}
+            </a>
+          ))}
+        </nav>
       </header>
       <div className="wrap lab">
         {experiments.map((e) => (
-          <article key={e.id} id={e.id} data-media={e.film ? "film" : (e.media?.kind ?? "none")}>
+          <article key={e.id} id={e.id} data-stop={e.title} data-media={e.film ? "film" : (e.media?.kind ?? "none")}>
             <div className="lab-copy">
               <h2>{e.title}</h2>
               <p className="when">{e.when}</p>
@@ -26,6 +35,13 @@ export default function Lab() {
                 <p key={b}>{b}</p>
               ))}
               {e.note && <p className="lab-note">{e.note}</p>}
+              {e.more && (
+                <p>
+                  <GlideLink className="text-link" href={e.more.href}>
+                    {e.more.label}
+                  </GlideLink>
+                </p>
+              )}
             </div>
             {e.film && <FilmCut id={e.film} />}
             {e.media?.kind === "image" && <Picture {...e.media} sizes="(min-width: 900px) 55vw, 92vw" />}
@@ -44,6 +60,7 @@ export default function Lab() {
           </article>
         ))}
       </div>
+      <NextStop href="/resume" name="Resume" line="The sensible version of all this." />
     </main>
   );
 }

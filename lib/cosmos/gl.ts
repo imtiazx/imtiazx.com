@@ -25,12 +25,15 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
   WebGLRenderer,
 } from "three";
 import { BRAIN_UNIT, loadBrain } from "@/lib/brain";
-import { BRAIN, WORD, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
-import { createCycle, flown, world } from "@/lib/world";
+import { BODIES, bodies, createSatellites } from "@/lib/bodies";
+import { BRAIN, HOLD, LAST, REACH, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { ORB, loadHands } from "@/lib/hands";
+import { createCycle, world } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
 import type { Engine } from "./engine";
@@ -63,26 +66,29 @@ const shared = /* glsl */ `
 // and the drawing pass read them, so they always agree on where home is.
 const reading = /* glsl */ `
   uniform highp sampler2D uFrom, uFromFlow, uTo, uToFlow, uRand;
-  uniform float uMix, uIntro, uBowA, uBowB, uWorldA, uWorldB;
+  uniform float uMix, uIntro, uBowA, uBowB;
+  // Center and size of the glass world in each shape. Size 0 means there is none.
+  uniform vec4 uOrbA, uOrbB;
   vec3 along(vec4 spot, vec4 flow, float bow) {
     float t = fract(flow.w + uTime * 0.14);
     vec3 p = spot.xyz + flow.xyz * t;
     return p - (spot.xyz + flow.xyz * 0.5) * bow * 4.0 * t * (1.0 - t) * step(0.0001, dot(flow.xyz, flow.xyz));
   }
   // Dots on the shell leave with the glass they sit on.
-  vec3 leave(vec3 p, vec4 rnd, float on) {
-    float l = length(p);
-    float skin = on * step(0.93, l) * step(l, 1.09);
-    if (skin < 0.5) return p;
-    float b = flown(p / l);
-    return p + (p / l * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b;
+  vec3 leave(vec3 p, vec4 rnd, vec4 orb) {
+    if (orb.w == 0.0) return p;
+    vec3 q = (p - orb.xyz) / orb.w;
+    float l = length(q);
+    if (l < 0.93 || l > 1.09) return p;
+    float b = flown(q / l);
+    return p + (q / l * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b * orb.w;
   }
   float eased(vec4 rnd) { return smoothstep(0.0, 1.0, clamp((uMix - rnd.x * 0.4) / 0.6, 0.0, 1.0)); }
   vec3 homeOf(ivec2 id, vec4 rnd, float e) {
     vec3 a = along(texelFetch(uFrom, id, 0), texelFetch(uFromFlow, id, 0), uBowA);
     vec3 b = along(texelFetch(uTo, id, 0), texelFetch(uToFlow, id, 0), uBowB);
-    a = leave(a, rnd, uWorldA);
-    b = leave(b, rnd, uWorldB);
+    a = leave(a, rnd, uOrbA);
+    b = leave(b, rnd, uOrbB);
     vec3 p = mix(a, b, e) + (rnd.yzw - 0.5) * sin(e * 3.14159) * 1.1;
     vec3 far = normalize(rnd.yzw - 0.5) * (2.6 + rnd.x * 2.0);
     return mix(far, p, 1.0 - pow(1.0 - uIntro, 4.0));
@@ -208,6 +214,7 @@ const shardVertex = /* glsl */ `
   attribute vec3 aCenter, aCorner;
   attribute vec4 aSeed;
   uniform vec2 uFinger;
+  uniform vec4 uOrb;
   uniform float uStrain, uPresent;
   varying vec3 vN, vCorner;
   varying float vDepth, vHot, vSeed, vGone;
@@ -219,9 +226,9 @@ const shardVertex = /* glsl */ `
   void main() {
     vec3 d = normalize(aCenter);
     float b = flown(d);
-    vec2 away = place(aCenter).xy - uFinger;
+    vec2 away = place(uOrb.xyz + aCenter * uOrb.w).xy - uFinger;
     float front = smoothstep(0.1, -0.35, (uTurn * vec4(d, 0.0)).z);
-    float lift = exp(-dot(away, away) / (uScale * uScale * 0.1)) * front;
+    float lift = exp(-dot(away, away) / (uScale * uScale * 0.1 * uOrb.w * uOrb.w)) * front;
     vec3 k = normalize(aSeed.xyz - 0.5);
     float a = b * (1.5 + aSeed.w * 4.5) + lift * 0.5;
     float late = 1.0 - uPresent;
@@ -229,7 +236,7 @@ const shardVertex = /* glsl */ `
     p += d * (b * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
     // Trembles just before it goes.
     p += d * uStrain * 0.02 * sin(uTime * 46.0 + aSeed.x * 40.0) * (1.0 - b);
-    vec3 q = place(p);
+    vec3 q = place(uOrb.xyz + p * uOrb.w);
     vN = (uTurn * vec4(spin(d, k, a), 0.0)).xyz;
     vCorner = aCorner;
     vDepth = q.z;
@@ -264,6 +271,100 @@ const shardFragment = /* glsl */ `
     c = mix(c, vec3(1.0), shine * 0.85);
     float a = 0.035 + rim * 0.2 + hot * 0.3 + line * 0.34 + shine * mix(0.6, 0.4, uGlow) + vGone * 0.05;
     gl_FragColor = vec4(c, clamp(a * mix(0.28, 1.0, near), 0.0, 1.0) * uAlpha);
+  }
+`;
+
+// Two hands made of the same glass as the brain, fading out at the wrist.
+const palmVertex = /* glsl */ `
+  attribute vec3 aFar, aNormal;
+  uniform float uClose;
+  varying vec3 vN;
+  varying float vDepth, vCuff;
+  ${shared}
+  void main() {
+    vec3 q = place(mix(aFar, position, uClose));
+    vN = (uTurn * vec4(aNormal, 0.0)).xyz;
+    vDepth = q.z;
+    vCuff = smoothstep(0.86, 0.5, position.y);
+    gl_Position = toClip(q.xy);
+  }
+`;
+const palmFragment = /* glsl */ `
+  uniform vec3 uInk, uBrand;
+  uniform float uAlpha, uGlow;
+  varying vec3 vN;
+  varying float vDepth, vCuff;
+  void main() {
+    vec3 n = normalize(vN);
+    float rim = pow(1.0 - abs(n.z), 2.1);
+    // Lit from above by the world they are holding.
+    float warm = max(0.0, dot(n, normalize(vec3(0.0, -0.8, -0.6))));
+    float back = mix(0.35, 1.0, step(n.z, 0.0));
+    float a = (0.03 + rim * 0.62 + warm * warm * 0.16) * back * vCuff;
+    gl_FragColor = vec4(mix(uInk, uBrand, warm * 0.55), clamp(a, 0.0, 1.0) * uAlpha * mix(0.85, 0.7, uGlow));
+  }
+`;
+
+// The small bodies. Nearly solid, so each one reads at a glance, and drawn in
+// two passes: the ones behind the world first, the ones in front of it last.
+const moonVertex = /* glsl */ `
+  attribute vec3 aCenter, aCorner, aFlat;
+  attribute vec4 aSeed;
+  attribute vec2 aWhich;
+  uniform vec4 uSpot[${BODIES}];
+  uniform mat3 uFace[${BODIES}];
+  uniform float uGone[${BODIES}], uHot[${BODIES}];
+  uniform float uFront, uPresent;
+  varying vec3 vN, vCorner;
+  varying float vTone, vGone, vHeat, vNear;
+  ${shared}
+  vec3 spin(vec3 v, vec3 k, float a) {
+    float c = cos(a), s = sin(a);
+    return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+  }
+  void main() {
+    int i = int(aWhich.x + 0.5);
+    vec4 spot = uSpot[i];
+    float late = 1.0 - uPresent;
+    float b = max(uGone[i], late);
+    vec3 k = normalize(aSeed.xyz - 0.5);
+    float a = b * (1.5 + aSeed.w * 6.0);
+    vec3 p = aCenter + spin(position - aCenter, k, a) * mix(1.0, 0.8, b);
+    p += (normalize(aCenter + 0.001) * (0.2 + aSeed.w * 0.9) + (aSeed.xyz - 0.5) * 1.1) * b * (1.0 + late * 2.0);
+    vec3 v = spot.xyz * (1.0 + late * 0.8) + uFace[i] * p * spot.w;
+    float d = 1.0 / (1.0 + v.z * 0.3);
+    vN = uFace[i] * spin(aFlat, k, a);
+    vCorner = aCorner;
+    vTone = aWhich.y;
+    vGone = b;
+    vHeat = uHot[i];
+    vNear = smoothstep(1.4, -1.0, spot.z);
+    gl_Position = toClip(uCenter + v.xy * uScale * d);
+    gl_Position.z = clamp(v.z * 0.35, -0.98, 0.98);
+    if ((spot.z < 0.0) != (uFront > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  }
+`;
+const moonFragment = /* glsl */ `
+  uniform vec3 uInk, uBrand, uGround;
+  uniform float uAlpha, uGlow;
+  varying vec3 vN, vCorner;
+  varying float vTone, vGone, vHeat, vNear;
+  void main() {
+    vec3 n = normalize(vN);
+    if (n.z > 0.0) n = -n;
+    vec3 w = fwidth(vCorner);
+    vec3 e = smoothstep(vec3(0.0), w * 1.25, vCorner);
+    float line = 1.0 - min(min(e.x, e.y), e.z);
+    float light = max(0.0, dot(n, normalize(vec3(-0.5, -0.7, -0.6))));
+    float shine = pow(light, 18.0);
+    vec3 film = 0.55 + 0.45 * cos(6.283 * (n.x * 0.35 + n.y * 0.5 + vec3(0.02, 0.3, 0.62)));
+    float hot = clamp(vTone + vHeat * 0.35, 0.0, 1.0);
+    vec3 glass = mix(uGround, mix(uInk, film, 0.6), 0.1 + light * mix(0.14, 0.26, uGlow));
+    vec3 c = mix(glass, mix(uGround, uBrand, 0.42 + light * 0.58), hot);
+    c = mix(c, mix(uInk, uBrand, hot * 0.6), line * mix(0.55, 0.85, hot * 0.4 + uGlow * 0.4));
+    c = mix(c, vec3(1.0), shine * 0.6);
+    float a = mix(0.9, 0.5, vGone) * mix(0.55, 1.0, vNear);
+    gl_FragColor = vec4(c, a * uAlpha);
   }
 `;
 
@@ -317,6 +418,8 @@ const TIERS = [
   { points: 17290, side: [133, 130], dpr: 1.25 },
   { points: 5187, side: [91, 57], dpr: 1 },
 ];
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
 
 interface Packed {
   spot: DataTexture;
@@ -384,8 +487,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uIntro: { value: still ? 1 : 0 },
     uBowA: { value: 0 },
     uBowB: { value: 0 },
-    uWorldA: { value: 0 },
-    uWorldB: { value: 0 },
+    uOrbA: { value: new Vector4() },
+    uOrbB: { value: new Vector4() },
   };
   const uniforms = {
     ...base,
@@ -488,6 +591,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
 
   const shardUniforms = {
     ...base,
+    uOrb: { value: new Vector4(0, 0, 0, 1) },
     uAlpha: { value: 0 },
     uGlow: uniforms.uGlow,
     uStrain: { value: 0 },
@@ -532,6 +636,94 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const back = new Quaternion();
   const unit = new Vector3();
 
+  const palmUniforms = { ...base, uAlpha: { value: 0 }, uGlow: uniforms.uGlow, uClose: { value: 0 } };
+  const palms = new Mesh(
+    new BufferGeometry(),
+    new ShaderMaterial({
+      uniforms: palmUniforms,
+      vertexShader: palmVertex,
+      fragmentShader: palmFragment,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+    }),
+  );
+  palms.frustumCulled = false;
+  palms.visible = false;
+  let handy = false;
+  const fetchHands = () =>
+    void loadHands().then((m) => {
+      if (!m || gone) return;
+      const g = palms.geometry;
+      g.setAttribute("position", new BufferAttribute(m.near, 3));
+      g.setAttribute("aFar", new BufferAttribute(m.far, 3));
+      g.setAttribute("aNormal", new BufferAttribute(m.normal, 3));
+      g.setIndex(new BufferAttribute(m.index, 1));
+      handy = true;
+      drop(REACH);
+      drop(HOLD);
+    });
+
+  const moons = createSatellites();
+  const moonUniforms = {
+    ...base,
+    uSpot: { value: moons.spot },
+    uFace: { value: moons.turn },
+    uGone: { value: moons.gone },
+    uHot: { value: moons.hot },
+    uGround: { value: new Color() },
+    uGlow: uniforms.uGlow,
+    uAlpha: { value: 0 },
+    uPresent: { value: 0 },
+  };
+  const moonGeometry = new BufferGeometry();
+  {
+    const { tris, tones, owner } = bodies();
+    const center = new Float32Array(tris.length);
+    const flat = new Float32Array(tris.length);
+    const corner = new Float32Array(tris.length);
+    const seed = new Float32Array((tris.length / 3) * 4);
+    const which = new Float32Array((tris.length / 3) * 2);
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i < tones.length; i++) {
+      const q = i * 9;
+      a.fromArray(tris, q);
+      b.fromArray(tris, q + 3);
+      c.fromArray(tris, q + 6);
+      const mid = a.clone().add(b).add(c).divideScalar(3);
+      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const s4 = [r(), r(), r(), r()];
+      for (let v = 0; v < 3; v++) {
+        mid.toArray(center, q + v * 3);
+        n.toArray(flat, q + v * 3);
+        corner[q + v * 3 + v] = 1;
+        seed.set(s4, (i * 3 + v) * 4);
+        which.set([owner[i], tones[i]], (i * 3 + v) * 2);
+      }
+    }
+    moonGeometry.setAttribute("position", new BufferAttribute(tris, 3));
+    moonGeometry.setAttribute("aCenter", new BufferAttribute(center, 3));
+    moonGeometry.setAttribute("aFlat", new BufferAttribute(flat, 3));
+    moonGeometry.setAttribute("aCorner", new BufferAttribute(corner, 3));
+    moonGeometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
+    moonGeometry.setAttribute("aWhich", new BufferAttribute(which, 2));
+  }
+  const [moonsBehind, moonsAhead] = [0, 1].map((front) => {
+    const m = new Mesh(
+      moonGeometry,
+      new ShaderMaterial({
+        uniforms: { ...moonUniforms, uFront: { value: front } },
+        vertexShader: moonVertex,
+        fragmentShader: moonFragment,
+        transparent: true,
+        side: DoubleSide,
+      }),
+    );
+    m.frustumCulled = false;
+    return m;
+  });
+
   const lineUniforms = { ...base, uAlpha: { value: 0 } };
   const lines = new LineSegments(
     new BufferGeometry(),
@@ -568,15 +760,19 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     }),
   );
   stars.frustumCulled = false;
-  scene.add(stars, lines, glass, shards, points);
+  // Order matters more than distance here, so it is spelled out.
+  [stars, moonsBehind, lines, glass, palms, shards, points, moonsAhead].forEach((o, i) => {
+    o.renderOrder = i;
+    scene.add(o);
+  });
 
   let pairA = -1;
   let pairB = -1;
-  /** The previous word, kept while the next one takes over. */
-  let before: Packed | null = null;
+  const orbOf = (i: number, out: Vector4) =>
+    i === WORLD ? out.set(0, 0, 0, 1) : i >= REACH ? out.set(ORB.x, ORB.y, ORB.z, ORB.r) : out.set(0, 0, 0, 0);
   const setPair = (a: number, b: number) => {
     if (a === pairA && b === pairB) return;
-    const A = a === b && before ? before : get(a);
+    const A = get(a);
     const B = get(b);
     pairA = a;
     pairB = b;
@@ -586,8 +782,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     reads.uToFlow.value = B.flow;
     reads.uBowA.value = A.form.bow;
     reads.uBowB.value = B.form.bow;
-    reads.uWorldA.value = a === WORLD ? 1 : 0;
-    reads.uWorldB.value = b === WORLD ? 1 : 0;
+    orbOf(a, reads.uOrbA.value);
+    orbOf(b, reads.uOrbB.value);
   };
   let lined = -1;
   const setLines = (i: number) => {
@@ -608,11 +804,12 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     set(base.uInk.value, "--ink");
     set(base.uBrand.value, "--brand");
     set(base.uFaint.value, "--faint");
+    set(moonUniforms.uGround.value, "--bg");
     const dark = css.colorScheme.includes("dark");
     set(starUniforms.uStar.value, dark ? "--ink" : "--brand");
     starUniforms.uStars.value = dark ? 0.75 : 0.42;
     uniforms.uGlow.value = dark ? 1 : 0;
-    for (const m of [material, glass.material, shards.material]) {
+    for (const m of [material, glass.material, shards.material, palms.material]) {
       m.blending = dark ? AdditiveBlending : NormalBlending;
       m.needsUpdate = true;
     }
@@ -657,34 +854,44 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   let slow = 0;
   let judged = 0;
   let scrollWas = scrollY;
+  let pin = 4;
 
   const render = (dt: number) => {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
-    const { a, b, mix } = route.step(dt, still, WORD);
+    const { a, b, mix } = route.step(dt, still, LAST);
     setPair(a, b);
     reads.uMix.value = mix;
     const near = route.near();
     const rest = route.rest();
     setLines(near);
-    lineUniforms.uAlpha.value = rest * (near === 3 ? 0.22 : 0.5) * presence * reads.uIntro.value;
+    lineUniforms.uAlpha.value = (near >= REACH ? 1 : rest) * (near === 3 || near >= REACH ? 0.22 : 0.5) * presence * reads.uIntro.value;
     const brainy = near === BRAIN && glassy ? rest : 0;
     glass.visible = brainy > 0.01 && presence > 0.05;
     glassUniforms.uAlpha.value = brainy * presence;
     glassUniforms.uReveal.value = glass.visible ? Math.min(1, glassUniforms.uReveal.value + (still ? 1 : dt / 1.5)) : 0;
 
-    const worldly = Math.max(0, 1 - (near === WORLD ? 1 - rest : 1) * 1.4);
+    // The hands glide from apart to together, so both count as one resting place.
+    const holding = near >= REACH ? (a >= REACH ? 1 : Math.max(0, mix * 2 - 1)) : 0;
+    const worldly = Math.max(holding, 1 - (near === WORLD ? 1 - rest : 1) * 1.4, 0);
+    cycle.hold(near >= REACH);
     if (!still) cycle.step(dt, worldly > 0.9 && presence > 0.6);
     base.uBurst.value = cycle.burst;
-    shards.visible = near === WORLD && presence > 0.05;
+    orbOf(near === WORLD || near >= REACH ? near : WORLD, shardUniforms.uOrb.value);
+    shards.visible = worldly > 0.01 && presence > 0.05;
+    palms.visible = handy && holding > 0.01 && presence > 0.05;
+    palmUniforms.uAlpha.value = holding * presence;
+    palmUniforms.uClose.value = smooth(a >= REACH ? (b === HOLD ? mix : 1) : 0);
     shardUniforms.uAlpha.value = worldly * presence;
     shardUniforms.uPresent.value = worldly * (1 - (1 - reads.uIntro.value) ** 3);
     shardUniforms.uStrain.value = cycle.strain;
     shardUniforms.uFinger.value.set(pointer.x, pointer.y);
 
     const goal = bus.place(w, h);
+    // Pinned shapes travel with the page. They catch up fast, then stay glued.
+    pin = goal.pin ? Math.min(60, pin + dt * 40) : 4;
     spot.x += (goal.x - spot.x) * ease(4);
-    spot.y += (goal.y - spot.y) * ease(4);
+    spot.y += (goal.y - spot.y) * ease(pin);
     spot.scale += (goal.scale - spot.scale) * ease(4);
     base.uCenter.value.set(spot.x, spot.y);
     base.uScale.value = spot.scale;
@@ -732,6 +939,24 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     starUniforms.uScroll.value = scrollY;
     base.uTime.value = still ? 4 : clock;
     reads.uIntro.value = Math.min(1, reads.uIntro.value + dt / 2.1);
+
+    const mooning = near === WORLD ? worldly : 0;
+    moonsBehind.visible = moonsAhead.visible = mooning > 0.01 && presence > 0.05;
+    moonUniforms.uAlpha.value = mooning * presence;
+    moonUniforms.uPresent.value = shardUniforms.uPresent.value;
+    if (moonsAhead.visible)
+      moons.step(dt, {
+        face: (x, y, z) => unit.set(x, y, z).applyMatrix4(base.uTurn.value).toArray(),
+        x: spot.x,
+        y: spot.y,
+        scale: spot.scale,
+        px: pointer.x,
+        py: pointer.y,
+        vx: pointer.vx,
+        vy: pointer.vy,
+        burst: cycle.burst,
+        still,
+      });
 
     // Physics. Skipped for visitors who asked for less motion.
     if (!still) {
@@ -800,7 +1025,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   let warmed = 0;
   const warmUp = () => {
     if (warmed === BRAIN) fetchBrain();
-    if (warmed > WORD) return;
+    if (warmed === REACH) fetchHands();
+    if (warmed > LAST) return;
     get(warmed++);
     later = setTimeout(warmUp, 90);
   };
@@ -827,26 +1053,24 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       spin.x = spin.x * 0.5 + dx * k * 1.15 * 0.5;
       spin.y = spin.y * 0.5 + dy * k * 1.15 * 0.5;
     },
-    respell() {
-      before?.spot.dispose();
-      before?.flow.dispose();
-      before = cache.get(sequence[WORD]) ?? null;
-      cache.delete(sequence[WORD]);
-      pairA = pairB = -1;
-      if (route.near() === WORD) route.again(WORD, WORD);
+    pulse(x, y) {
+      const near = route.near();
+      if (still) return "";
+      if (near === WORLD) {
+        const i = moons.under(x, y);
+        if (i >= 0) {
+          moons.smash(i);
+          return "body";
+        }
+      }
+      if (near === WORLD || near >= REACH) {
+        cycle.now();
+        return near === WORLD ? "world" : "body";
+      }
+      base.uPulse.value = 1;
+      return "";
     },
-    pulse() {
-      if (still) return;
-      if (route.near() === WORLD) cycle.now();
-      else base.uPulse.value = 1;
-    },
-    project(x, y, z) {
-      const b = flown(cycle.burst, cycle.hit, ...unit.set(x, y, z).normalize().applyMatrix4(base.uTurn.value).toArray());
-      unit.set(x, y, z).multiplyScalar(1 + b * 0.32).applyMatrix4(base.uTurn.value);
-      const d = 1 / (1 + unit.z * 0.3);
-      return [spot.x + unit.x * spot.scale * d, spot.y + unit.y * spot.scale * d, d];
-    },
-    distance: (x, y) => Math.hypot(x - spot.x, y - spot.y) / spot.scale,
+    distance: (x, y) => (route.near() === WORLD && moons.under(x, y) >= 0 ? 0 : Math.hypot(x - spot.x, y - spot.y) / spot.scale),
     destroy() {
       gone = true;
       cancelAnimationFrame(raf);
@@ -859,6 +1083,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       next.dispose();
       shardGeometry.dispose();
       shards.material.dispose();
+      palms.geometry.dispose();
+      palms.material.dispose();
+      moonGeometry.dispose();
+      moonsBehind.material.dispose();
+      moonsAhead.material.dispose();
       glass.geometry.dispose();
       glass.material.dispose();
       simMesh.geometry.dispose();
