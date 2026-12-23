@@ -2,11 +2,14 @@
 
 The portfolio of Imtiaz (imtiazx), data and AI consultant.
 
-The site is one field of dots that keeps changing its mind: a terminal, a bell
-curve, a network, a human brain, two cubes that Ramanujan would recognize, a
-galaxy, or any word you type. All 51,870 dots are on their own springs, solved on
-the graphics card, with a 2D fallback for devices without one. The page itself is
-loose too. Type `mess` into the terminal and watch it get back to work.
+The site is one field of dots that keeps changing its mind. It opens as a glass
+world of connected ideas that gets built, cracks, bursts open and gets built
+again, then turns into a bell curve, a network, a human brain, two cubes that
+Ramanujan would recognize and a galaxy. All 51,870 dots are on their own springs,
+solved on the graphics card, with a 2D fallback for devices without one.
+
+Nothing needs typing or clicking. Moving the pointer lifts the glass and nudges
+the letters, and everything finds its way back.
 
 ## Run it
 
@@ -28,9 +31,8 @@ about projects, jobs or results.
 
 | To change | Edit |
 |---|---|
-| Name, role, social links | `content/site.ts` |
+| Name, role, social links, footer greetings | `content/site.ts` |
 | The opening sequence | `content/roles.ts` |
-| What the terminal says | `content/terminal.ts` |
 | Day job | `content/dayjob.ts` |
 | The puzzle | `content/puzzle.ts` |
 | Hobby projects and case studies | `content/work.ts` |
@@ -58,9 +60,10 @@ Images are resized ahead of time. Save two WebP files named
 | Path | What it does |
 |---|---|
 | `lib/formations.ts` | The shapes the dots can take |
+| `lib/world.ts` | The opening shape, and the timing of its build and break |
 | `lib/cosmos/` | The engine: three.js, the 2D fallback, and the state they share |
 | `lib/loose.ts` | The spring physics for headlines, buttons and everything else |
-| `lib/bots.ts` | The puzzle's robots, modelled in code. `lib/bot2d.ts` is the flat version |
+| `lib/bots.ts` | The puzzle's agents, modelled in code. `lib/bot2d.ts` is the flat version |
 | `lib/sound.ts` | Optional generated sound, silent until asked |
 | `public/models/brain.bin` | The brain surface, 26,000 triangles |
 | `public/models/hypercar.bin` | The TorqueLens car, packed layer by layer |

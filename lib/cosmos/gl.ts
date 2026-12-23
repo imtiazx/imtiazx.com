@@ -29,7 +29,8 @@ import {
   WebGLRenderer,
 } from "three";
 import { BRAIN_UNIT, loadBrain } from "@/lib/brain";
-import { BRAIN, WORD, blinks, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { BRAIN, WORD, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { createCycle, flown, world } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
 import type { Engine } from "./engine";
@@ -38,6 +39,10 @@ const shared = /* glsl */ `
   uniform vec2 uView, uCenter;
   uniform float uScale, uTime, uTwist, uWobble, uPulse;
   uniform mat4 uTurn;
+  uniform float uBurst;
+  uniform vec3 uHit;
+  // A crack starts at uHit and runs around the shell. 0 is whole, 1 has flown.
+  float flown(vec3 d) { return smoothstep(0.0, 1.0, uBurst * 1.55 - (1.0 - dot(d, uHit)) * 0.275); }
   // Twist, wobble, turn, then place in pixels. Returns depth in z.
   vec3 place(vec3 p) {
     float a = uTwist * p.y;
@@ -58,16 +63,26 @@ const shared = /* glsl */ `
 // and the drawing pass read them, so they always agree on where home is.
 const reading = /* glsl */ `
   uniform highp sampler2D uFrom, uFromFlow, uTo, uToFlow, uRand;
-  uniform float uMix, uIntro, uBowA, uBowB;
+  uniform float uMix, uIntro, uBowA, uBowB, uWorldA, uWorldB;
   vec3 along(vec4 spot, vec4 flow, float bow) {
     float t = fract(flow.w + uTime * 0.14);
     vec3 p = spot.xyz + flow.xyz * t;
     return p - (spot.xyz + flow.xyz * 0.5) * bow * 4.0 * t * (1.0 - t) * step(0.0001, dot(flow.xyz, flow.xyz));
   }
+  // Dots on the shell leave with the glass they sit on.
+  vec3 leave(vec3 p, vec4 rnd, float on) {
+    float l = length(p);
+    float skin = on * step(0.93, l) * step(l, 1.09);
+    if (skin < 0.5) return p;
+    float b = flown(p / l);
+    return p + (p / l * (0.16 + rnd.y * 0.62) + (rnd.yzw - 0.5) * 0.4) * b;
+  }
   float eased(vec4 rnd) { return smoothstep(0.0, 1.0, clamp((uMix - rnd.x * 0.4) / 0.6, 0.0, 1.0)); }
   vec3 homeOf(ivec2 id, vec4 rnd, float e) {
     vec3 a = along(texelFetch(uFrom, id, 0), texelFetch(uFromFlow, id, 0), uBowA);
     vec3 b = along(texelFetch(uTo, id, 0), texelFetch(uToFlow, id, 0), uBowB);
+    a = leave(a, rnd, uWorldA);
+    b = leave(b, rnd, uWorldB);
     vec3 p = mix(a, b, e) + (rnd.yzw - 0.5) * sin(e * 3.14159) * 1.1;
     vec3 far = normalize(rnd.yzw - 0.5) * (2.6 + rnd.x * 2.0);
     return mix(far, p, 1.0 - pow(1.0 - uIntro, 4.0));
@@ -117,14 +132,13 @@ const simFragment = /* glsl */ `
 const pointVertex = /* glsl */ `
   uniform highp sampler2D uState;
   uniform ivec2 uSide;
-  uniform float uSize, uDpr, uPresence, uWarp, uBlink;
+  uniform float uSize, uDpr, uPresence, uWarp;
   uniform vec3 uInk, uBrand, uFaint;
   varying vec3 vColor;
   varying float vAlpha;
   ${shared}
   ${reading}
   vec3 tint(float t) { return t < 0.5 ? uInk : t < 1.5 ? uBrand : t < 2.5 ? uFaint : uInk; }
-  float brand(float t) { return step(0.5, t) * step(t, 1.5); }
   void main() {
     ivec2 id = ivec2(gl_VertexID % uSide.x, gl_VertexID / uSide.x);
     vec4 rnd = texelFetch(uRand, id, 0);
@@ -138,9 +152,8 @@ const pointVertex = /* glsl */ `
     q.xy += s.xy;
     float hot = smoothstep(120.0, 900.0, length(s.zw));
     vColor = mix(mix(tint(ta), tint(tb), e), uBrand, hot * 0.75);
-    float blink = mix(1.0, 0.1, uBlink * mix(brand(ta), brand(tb), e));
     float ghost = mix(step(2.5, ta), step(2.5, tb), smoothstep(0.55, 1.0, e));
-    vAlpha = clamp(q.z * q.z, 0.25, 1.0) * uPresence * blink * mix(1.0, 0.1, ghost * (1.0 - hot));
+    vAlpha = clamp(q.z * q.z, 0.25, 1.0) * uPresence * mix(1.0, 0.1, ghost * (1.0 - hot));
     gl_Position = toClip(q.xy);
     gl_PointSize = max(1.0, uSize * (0.65 + rnd.y * 0.75) * q.z * uDpr * mix(1.0, 0.7, ghost));
   }
@@ -186,6 +199,71 @@ const glassFragment = /* glsl */ `
     vec3 c = mix(uInk, uBrand, clamp(hot * 1.3 + line, 0.0, 1.0));
     float alpha = (a * (1.0 + hot * 1.6) + line * 0.35) * max(seen, line) * uAlpha * mix(0.8, 0.62, uGlow);
     gl_FragColor = vec4(c, clamp(alpha, 0.0, 1.0));
+  }
+`;
+
+// The glass world, one triangle at a time. Each knows where it belongs, how to
+// tumble when the crack reaches it, and to lift a little under the pointer.
+const shardVertex = /* glsl */ `
+  attribute vec3 aCenter, aCorner;
+  attribute vec4 aSeed;
+  uniform vec2 uFinger;
+  uniform float uStrain, uPresent;
+  varying vec3 vN, vCorner;
+  varying float vDepth, vHot, vSeed, vGone;
+  ${shared}
+  vec3 spin(vec3 v, vec3 k, float a) {
+    float c = cos(a), s = sin(a);
+    return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+  }
+  void main() {
+    vec3 d = normalize(aCenter);
+    float b = flown(d);
+    vec2 away = place(aCenter).xy - uFinger;
+    float front = smoothstep(0.1, -0.35, (uTurn * vec4(d, 0.0)).z);
+    float lift = exp(-dot(away, away) / (uScale * uScale * 0.1)) * front;
+    vec3 k = normalize(aSeed.xyz - 0.5);
+    float a = b * (1.5 + aSeed.w * 4.5) + lift * 0.5;
+    float late = 1.0 - uPresent;
+    vec3 p = aCenter + spin(position - aCenter, k, a + late * 3.0) * 0.955;
+    p += d * (b * (0.16 + aSeed.w * 0.66) + lift * 0.17 + late * (0.5 + aSeed.x * 1.4));
+    // Trembles just before it goes.
+    p += d * uStrain * 0.02 * sin(uTime * 46.0 + aSeed.x * 40.0) * (1.0 - b);
+    vec3 q = place(p);
+    vN = (uTurn * vec4(spin(d, k, a), 0.0)).xyz;
+    vCorner = aCorner;
+    vDepth = q.z;
+    vSeed = aSeed.y;
+    vGone = b;
+    float near = exp(-(1.0 - dot(d, uHit)) * 9.0);
+    float beat = pow(0.5 + 0.5 * sin(uTime * (0.5 + aSeed.z) + aSeed.x * 60.0), 12.0);
+    vHot = max(near * uStrain * 1.3, max(beat * 0.75 * step(0.8, aSeed.y), lift * 0.9));
+    gl_Position = toClip(q.xy);
+  }
+`;
+const shardFragment = /* glsl */ `
+  uniform vec3 uInk, uBrand;
+  uniform float uAlpha, uGlow, uTime;
+  varying vec3 vN, vCorner;
+  varying float vDepth, vHot, vSeed, vGone;
+  void main() {
+    vec3 n = normalize(vN);
+    float facing = abs(n.z);
+    float rim = pow(1.0 - facing, 2.0);
+    vec3 w = fwidth(vCorner);
+    vec3 e = smoothstep(vec3(0.0), w * 1.35, vCorner);
+    float line = 1.0 - min(min(e.x, e.y), e.z);
+    float shine = pow(max(0.0, dot(n, normalize(vec3(-0.45, -0.62, -0.64)))), 14.0);
+    // Thin glass splits light. Just a hint of it.
+    vec3 film = 0.55 + 0.45 * cos(6.283 * (facing * 0.9 + vSeed * 0.35 + vec3(0.02, 0.3, 0.62)));
+    float near = smoothstep(0.84, 1.14, vDepth);
+    float hot = clamp(vHot, 0.0, 1.0);
+    vec3 glass = mix(mix(uInk, film * vec3(0.75, 0.5, 0.62), 0.5), film, uGlow * 0.72);
+    vec3 c = mix(glass, uBrand, hot);
+    c = mix(c, mix(uInk, uBrand, hot), line * mix(0.9, 0.5, uGlow));
+    c = mix(c, vec3(1.0), shine * 0.85);
+    float a = 0.035 + rim * 0.2 + hot * 0.3 + line * 0.34 + shine * mix(0.6, 0.4, uGlow) + vGone * 0.05;
+    gl_FragColor = vec4(c, clamp(a * mix(0.28, 1.0, near), 0.0, 1.0) * uAlpha);
   }
 `;
 
@@ -282,6 +360,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uFaint: { value: new Color() },
     uDpr: { value: 1 },
     uWarp: { value: 0 },
+    uBurst: { value: 0 },
+    uHit: { value: new Vector3(0, 0, -1) },
   };
   const r = rng(99);
   const texture = (data: Float32Array<ArrayBuffer>) => {
@@ -304,6 +384,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uIntro: { value: still ? 1 : 0 },
     uBowA: { value: 0 },
     uBowB: { value: 0 },
+    uWorldA: { value: 0 },
+    uWorldB: { value: 0 },
   };
   const uniforms = {
     ...base,
@@ -311,7 +393,6 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uSide: { value: new Vector2(SX, SY) },
     uSize: { value: 2 },
     uPresence: { value: 1 },
-    uBlink: { value: 0 },
     uGlow: { value: 0 },
   };
   const material = new ShaderMaterial({
@@ -405,6 +486,52 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       drop(BRAIN);
     });
 
+  const shardUniforms = {
+    ...base,
+    uAlpha: { value: 0 },
+    uGlow: uniforms.uGlow,
+    uStrain: { value: 0 },
+    uPresent: { value: 0 },
+    uFinger: { value: new Vector2(-9999, -9999) },
+  };
+  const shardGeometry = new BufferGeometry();
+  {
+    const { faces } = world();
+    const count = faces.length / 9;
+    const center = new Float32Array(faces.length);
+    const seed = new Float32Array(count * 12);
+    const corner = new Float32Array(faces.length);
+    for (let i = 0; i < count; i++) {
+      const s4 = [r(), r(), r(), r()];
+      for (let v = 0; v < 3; v++) {
+        for (let c = 0; c < 3; c++)
+          center[i * 9 + v * 3 + c] = (faces[i * 9 + c] + faces[i * 9 + 3 + c] + faces[i * 9 + 6 + c]) / 3;
+        corner[i * 9 + v * 3 + v] = 1;
+        seed.set(s4, (i * 3 + v) * 4);
+      }
+    }
+    shardGeometry.setAttribute("position", new BufferAttribute(faces, 3));
+    shardGeometry.setAttribute("aCenter", new BufferAttribute(center, 3));
+    shardGeometry.setAttribute("aCorner", new BufferAttribute(corner, 3));
+    shardGeometry.setAttribute("aSeed", new BufferAttribute(seed, 4));
+  }
+  const shards = new Mesh(
+    shardGeometry,
+    new ShaderMaterial({
+      uniforms: shardUniforms,
+      vertexShader: shardVertex,
+      fragmentShader: shardFragment,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+    }),
+  );
+  shards.frustumCulled = false;
+  const cycle = createCycle();
+  const back = new Quaternion();
+  const unit = new Vector3();
+
   const lineUniforms = { ...base, uAlpha: { value: 0 } };
   const lines = new LineSegments(
     new BufferGeometry(),
@@ -441,13 +568,15 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     }),
   );
   stars.frustumCulled = false;
-  scene.add(stars, lines, glass, points);
+  scene.add(stars, lines, glass, shards, points);
 
   let pairA = -1;
   let pairB = -1;
+  /** The previous word, kept while the next one takes over. */
+  let before: Packed | null = null;
   const setPair = (a: number, b: number) => {
     if (a === pairA && b === pairB) return;
-    const A = get(a);
+    const A = a === b && before ? before : get(a);
     const B = get(b);
     pairA = a;
     pairB = b;
@@ -457,6 +586,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     reads.uToFlow.value = B.flow;
     reads.uBowA.value = A.form.bow;
     reads.uBowB.value = B.form.bow;
+    reads.uWorldA.value = a === WORLD ? 1 : 0;
+    reads.uWorldB.value = b === WORLD ? 1 : 0;
   };
   let lined = -1;
   const setLines = (i: number) => {
@@ -481,7 +612,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     set(starUniforms.uStar.value, dark ? "--ink" : "--brand");
     starUniforms.uStars.value = dark ? 0.75 : 0.42;
     uniforms.uGlow.value = dark ? 1 : 0;
-    for (const m of [material, glass.material]) {
+    for (const m of [material, glass.material, shards.material]) {
       m.blending = dark ? AdditiveBlending : NormalBlending;
       m.needsUpdate = true;
     }
@@ -517,6 +648,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const pointer = { x: -9999, y: -9999, wasX: -9999, wasY: -9999, vx: 0, vy: 0 };
   let chaos = 0;
   let twist = 0;
+  let drift = 0;
   let twistV = 0;
   let presence = 0;
   let raf = 0;
@@ -529,7 +661,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const render = (dt: number) => {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
-    const { a, b, mix } = route.step(dt, still, WORD - 1);
+    const { a, b, mix } = route.step(dt, still, WORD);
     setPair(a, b);
     reads.uMix.value = mix;
     const near = route.near();
@@ -540,6 +672,15 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     glass.visible = brainy > 0.01 && presence > 0.05;
     glassUniforms.uAlpha.value = brainy * presence;
     glassUniforms.uReveal.value = glass.visible ? Math.min(1, glassUniforms.uReveal.value + (still ? 1 : dt / 1.5)) : 0;
+
+    const worldly = Math.max(0, 1 - (near === WORLD ? 1 - rest : 1) * 1.4);
+    if (!still) cycle.step(dt, worldly > 0.9 && presence > 0.6);
+    base.uBurst.value = cycle.burst;
+    shards.visible = near === WORLD && presence > 0.05;
+    shardUniforms.uAlpha.value = worldly * presence;
+    shardUniforms.uPresent.value = worldly * (1 - (1 - reads.uIntro.value) ** 3);
+    shardUniforms.uStrain.value = cycle.strain;
+    shardUniforms.uFinger.value.set(pointer.x, pointer.y);
 
     const goal = bus.place(w, h);
     spot.x += (goal.x - spot.x) * ease(4);
@@ -565,10 +706,15 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       turn.premultiply(step);
     }
     const loose = solid(near) ? 1 : 0.32;
-    const drift = near === 7 ? clock * 0.05 : Math.sin(clock * 0.42) * 0.34;
+    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
+    // Take the short way round when the pace changes.
+    to += Math.round((drift - to) / 6.28319) * 6.28319;
+    drift += (to - drift) * (reads.uIntro.value < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 5));
     swayQ.setFromAxisAngle(axis.set(0, 1, 0), (still ? 0.35 : drift + aim.x * 0.35) * loose);
     step.setFromAxisAngle(axis.set(1, 0, 0), aim.y * 0.12 * loose);
     base.uTurn.value.makeRotationFromQuaternion(swayQ.premultiply(step).premultiply(turn));
+
+    base.uHit.value.fromArray(cycle.hit).applyQuaternion(back.setFromRotationMatrix(base.uTurn.value).invert());
 
     // The jelly: twist is a spring that chases how fast you are spinning it.
     twistV += (-spin.x * 0.16 - twist) * 90 * dt;
@@ -577,7 +723,6 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     base.uTwist.value = Math.max(-2.4, Math.min(2.4, twist));
     base.uWobble.value = Math.min(0.05, Math.abs(twistV) * 0.012);
     base.uPulse.value *= Math.exp(-dt * 2.4);
-    uniforms.uBlink.value = blinks(near) && !still && clock % 1.06 > 0.56 ? rest : 0;
 
     const velocity = (scrollY - scrollWas) / Math.max(dt, 0.008) / innerHeight;
     scrollWas = scrollY;
@@ -655,7 +800,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   let warmed = 0;
   const warmUp = () => {
     if (warmed === BRAIN) fetchBrain();
-    if (warmed >= WORD) return;
+    if (warmed > WORD) return;
     get(warmed++);
     later = setTimeout(warmUp, 90);
   };
@@ -683,11 +828,23 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       spin.y = spin.y * 0.5 + dy * k * 1.15 * 0.5;
     },
     respell() {
-      drop(WORD);
-      route.again(route.near() === WORD ? 7 : route.near(), WORD);
+      before?.spot.dispose();
+      before?.flow.dispose();
+      before = cache.get(sequence[WORD]) ?? null;
+      cache.delete(sequence[WORD]);
+      pairA = pairB = -1;
+      if (route.near() === WORD) route.again(WORD, WORD);
     },
     pulse() {
-      if (!still) base.uPulse.value = 1;
+      if (still) return;
+      if (route.near() === WORLD) cycle.now();
+      else base.uPulse.value = 1;
+    },
+    project(x, y, z) {
+      const b = flown(cycle.burst, cycle.hit, ...unit.set(x, y, z).normalize().applyMatrix4(base.uTurn.value).toArray());
+      unit.set(x, y, z).multiplyScalar(1 + b * 0.32).applyMatrix4(base.uTurn.value);
+      const d = 1 / (1 + unit.z * 0.3);
+      return [spot.x + unit.x * spot.scale * d, spot.y + unit.y * spot.scale * d, d];
     },
     distance: (x, y) => Math.hypot(x - spot.x, y - spot.y) / spot.scale,
     destroy() {
@@ -700,6 +857,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       }
       now.dispose();
       next.dispose();
+      shardGeometry.dispose();
+      shards.material.dispose();
       glass.geometry.dispose();
       glass.material.dispose();
       simMesh.geometry.dispose();

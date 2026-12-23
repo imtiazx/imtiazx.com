@@ -5,10 +5,11 @@ export function DayJob() {
   return (
     <section className="wrap section" id="day-job">
       <div className="split-head">
-        <Loose text="My day job is introducing robots to paperwork." />
+        <Loose text="My day job is introducing agents to engineers." />
         <p className="lead">
-          I&rsquo;m a data and AI strategy consultant at Accenture. My team builds agents for engineering,
-          mostly for the automotive industry, and connects them to the systems that run it.
+          I&rsquo;m a data and AI strategy consultant at Accenture. My team builds a multi-agent
+          system for engineering, mostly automotive, and connects it to the platforms engineers
+          already work in.
         </p>
       </div>
       <ul className="duties">
@@ -19,7 +20,7 @@ export function DayJob() {
               <p className="duty-line">{d.line}</p>
               <p>{d.body}</p>
             </div>
-            <p className="duty-maker">by {d.maker}</p>
+            <p className="duty-maker">{d.maker !== d.system && `by ${d.maker}`}</p>
           </li>
         ))}
       </ul>

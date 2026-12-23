@@ -4,7 +4,7 @@
 // only the machines' opinions of each other (Preparata, Metze and Chien, 1967).
 // scripts/check-content.mjs proves that exactly one answer fits.
 
-export const robots = ["Zed", "Momo", "Pip", "Rook", "Gus", "Iris", "Nova"] as const;
+export const agents = ["Zed", "Momo", "Pip", "Rook", "Gus", "Iris", "Nova"] as const;
 
 /** [who is speaking, who they are talking about, whether they call them broken] */
 export const verdicts: [number, number, boolean][] = [
@@ -48,7 +48,7 @@ export const proof: { text: string; path: [number, number][]; broken: number[]; 
     clear: [5],
   },
   {
-    text: "Nova said Zed was fine. He isn't, so Nova is broken too, and nobody had said a word about her. That is three. Everyone else works, even Gus, the most accused robot in the room.",
+    text: "Nova said Zed was fine. He isn't, so Nova is broken too, and nobody had said a word about her. That is three. Everyone else works, even Gus, the most accused agent in the room.",
     path: [[6, 0]],
     broken: [0, 3, 6],
     clear: [1, 2, 4, 5],

@@ -1,4 +1,4 @@
-// The robots, drawn flat. Used when there is no graphics card to model them.
+// The agents, drawn flat. Used when there is no graphics card to model them.
 
 export interface Bot {
   x: number;

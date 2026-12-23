@@ -13,6 +13,11 @@ export const places = {
     w >= 900
       ? { x: w * 0.755, y: h * 0.5, scale: Math.min(w * 0.182, h * 0.36) }
       : { x: w * 0.5, y: 60 + h * 0.19, scale: Math.min(w * 0.36, h * 0.17) }) as Place,
+  /** The opening. A little larger, since it carries its own orbits. */
+  hero: ((w, h) =>
+    w >= 900
+      ? { x: w * 0.735, y: h * 0.51, scale: Math.min(w * 0.187, h * 0.335) }
+      : { x: w * 0.5, y: 64 + h * 0.225, scale: Math.min(w * 0.31, h * 0.165) }) as Place,
   /** Filling the screen. */
   wide: ((w, h) => ({ x: w * 0.5, y: h * 0.42, scale: Math.max(w * 0.42, h * 0.46) })) as Place,
   /** Far behind the text, sinking into a corner. */
@@ -24,8 +29,6 @@ export const BEHIND = 0.17;
 export const bus = {
   shape: GALAXY as number,
   place: places.sky as Place,
-  /** A shape asked for by name in the terminal. Wins until the visitor scrolls on. */
-  guest: null as number | null,
   /** Set to 1 to blow everything apart. The engine reads it once and resets it. */
   mess: 0,
   /** 1 is the star of the page, lower sits back behind text. */
@@ -40,5 +43,8 @@ export const bus = {
 export type Bus = typeof bus;
 
 /** Set by whichever engine is running. */
-export const hooks = { respell: () => {} };
+export const hooks = {
+  respell: () => {},
+  project: null as null | ((x: number, y: number, z: number) => [number, number, number]),
+};
 export const respell = () => hooks.respell();

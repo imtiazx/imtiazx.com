@@ -2,7 +2,8 @@
 // It draws 1,729 points, which is one of the better numbers.
 
 import { loadBrain } from "@/lib/brain";
-import { BRAIN, WORD, blinks, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { BRAIN, WORD, WORLD, formations, rng, sequence, solid, type Formation } from "@/lib/formations";
+import { createCycle, flown } from "@/lib/world";
 import { bus } from "./bus";
 import { createRoute } from "./route";
 import type { Engine } from "./engine";
@@ -49,6 +50,10 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   let aim = 0;
   const route = createRoute();
   let chaos = 0;
+  let drift = 0;
+  let before: Formation | null = null;
+  const cycle = createCycle();
+  let eye = { angle: 0, cp: 1, sp: 0 };
   let gone = false;
   const later = setTimeout(
     () => void loadBrain().then((m) => m && !gone && cache.delete(sequence[BRAIN])),
@@ -78,11 +83,20 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     Object.assign(spot, bus.place(w, h));
   };
 
+  /** From the shape's own axes to the screen's. */
+  const face = (x: number, y: number, z: number): [number, number, number] => {
+    const c = Math.cos(eye.angle);
+    const s = Math.sin(eye.angle);
+    const z0 = z * c - x * s;
+    return [x * c + z * s, y * eye.cp - z0 * eye.sp, z0 * eye.cp + y * eye.sp];
+  };
+  const burstAt = (x: number, y: number, z: number) => flown(cycle.burst, cycle.hit, ...face(x, y, z));
+
   const draw = (dt: number) => {
     const ease = (k: number) => (still ? 1 : 1 - Math.exp(-dt * k));
     clock += dt;
     intro = Math.min(1, intro + dt / 2);
-    const { a, b, mix } = route.step(dt, still, WORD - 1);
+    const { a, b, mix } = route.step(dt, still, WORD);
     const goal = bus.place(w, h);
     spot.x += (goal.x - spot.x) * ease(4);
     spot.y += (goal.y - spot.y) * ease(4);
@@ -116,17 +130,20 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     twistV = (twistV + (spinX * 0.16 - twist) * 90 * dt) * Math.exp(-dt * 5);
     twist += twistV * dt;
 
-    const A = get(a);
+    const A = a === b && before ? before : get(a);
     const B = get(b);
     const enter = 1 - (1 - intro) ** 4;
     const loose = solid(near) ? 1 : 0.32;
-    const drift = near === 7 ? clock * 0.05 : Math.sin(clock * 0.42) * 0.34;
+    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
+    to += Math.round((drift - to) / 6.28319) * 6.28319;
+    drift += (to - drift) * (intro < 1 ? 1 : ease(3));
     const angle = -yaw + (still ? 0.35 : drift + aim * 0.35) * loose;
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
     const time = clock * 0.14;
-    const blink = blinks(near) && clock % 1.06 > 0.56 && !still;
-
+    eye = { angle, cp, sp };
+    if (!still) cycle.step(dt, near === WORLD && route.rest() > 0.9 && presence > 0.6);
+    const wa = a === WORLD && cycle.burst > 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = brand;
@@ -144,9 +161,18 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       const arc = Math.sin(e * 3.14159) * 1.1;
       const fa = (A.phase[i] + time) % 1;
       const fb = (B.phase[i] + time) % 1;
-      const ax = along(A, j, fa);
-      const ay = along(A, j + 1, fa);
-      const az = along(A, j + 2, fa);
+      let ax = along(A, j, fa);
+      let ay = along(A, j + 1, fa);
+      let az = along(A, j + 2, fa);
+      if (wa) {
+        const l = Math.hypot(ax, ay, az);
+        if (l > 0.93 && l < 1.09) {
+          const o = 1 + burstAt(ax / l, ay / l, az / l) * (0.16 + rand[i * 4 + 1] * 0.62);
+          ax *= o;
+          ay *= o;
+          az *= o;
+        }
+      }
       let x = ax + (along(B, j, fb) - ax) * e + (rand[i * 4 + 1] - 0.5) * arc;
       let y = ay + (along(B, j + 1, fb) - ay) * e + (rand[i * 4 + 2] - 0.5) * arc;
       let z = az + (along(B, j + 2, fb) - az) * e + (rand[i * 4 + 3] - 0.5) * arc;
@@ -196,7 +222,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         const d = 1 / (1 + (z0 * cp + lines[q + 1] * sp) * 0.3);
         return [spot.x + rx * spot.scale * d, spot.y + ry * spot.scale * d];
       };
-      ctx.globalAlpha = part * (near === 3 ? 0.25 : near === BRAIN ? 0.34 : 0.5);
+      ctx.globalAlpha = part * (near === 3 ? 0.25 : near === BRAIN ? 0.34 : near === WORLD ? 0.3 * (1 - cycle.burst) : 0.5);
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -213,7 +239,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const dot = Math.max(1.8, Math.min(near === 7 ? 2.4 : 3.6, spot.scale / 82));
     for (const kind of [3, 2, 0, 1]) {
       ctx.fillStyle = kind === 1 ? brand : kind === 2 ? faint : ink;
-      ctx.globalAlpha = presence * (kind === 3 ? 0.26 : kind === 1 && blink ? 0.12 : 1);
+      ctx.globalAlpha = presence * (kind === 3 ? 0.26 : 1);
       for (let i = 0; i < N; i++) {
         if (tone[i] !== kind) continue;
         const s = dot * out[i * 3 + 2];
@@ -265,11 +291,13 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       spinY = spinY * 0.5 - dy * k * 0.58;
     },
     respell() {
+      before = cache.get(sequence[WORD]) ?? null;
       cache.delete(sequence[WORD]);
-      route.again(route.near() === WORD ? 7 : route.near(), WORD);
+      if (route.near() === WORD) route.again(WORD, WORD);
     },
     pulse(x, y) {
       if (still) return;
+      if (route.near() === WORLD) return cycle.now();
       for (let i = 0; i < N; i++) {
         const dx = out[i * 3] - x;
         const dy = out[i * 3 + 1] - y;
@@ -278,6 +306,13 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
         push[i * 4 + 2] += (dx / m) * f;
         push[i * 4 + 3] += (dy / m) * f;
       }
+    },
+    project(x, y, z) {
+      const l = Math.hypot(x, y, z);
+      const o = 1 + burstAt(x / l, y / l, z / l) * 0.32;
+      const [u, v, q] = face(x * o, y * o, z * o);
+      const d = 1 / (1 + q * 0.3);
+      return [spot.x + u * spot.scale * d, spot.y + v * spot.scale * d, d];
     },
     distance: (x, y) => Math.hypot(x - spot.x, y - spot.y) / spot.scale,
     destroy() {

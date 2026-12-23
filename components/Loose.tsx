@@ -11,7 +11,7 @@ export function Loose({
       {text.split(" ").map((word, i) => (
         <span key={i} aria-hidden="true">
           {i > 0 && " "}
-          <span className="word">
+          <span className="word" data-word={word.toLowerCase()}>
             {[...word].map((c, k) => (
               <span key={k} className="ltr">
                 {c}

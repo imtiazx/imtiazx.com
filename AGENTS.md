@@ -32,6 +32,8 @@ if the joke is removed. The resume stays straight.
 - Apricot by day, deep space by night. Tokens are at the top of
   `app/globals.css`. The project panels carry their own colors.
 - Menu labels and roles are one word each.
+- Visitors should not have to type or click to see the best parts.
+- Say agents, never robots: the work is software, not physical AI.
 - Everything may be disturbed, and everything returns to its place. That is the
   message: distractions happen, the work still gets delivered.
 
@@ -43,8 +45,10 @@ if the joke is removed. The resume stays straight.
 - `lib/cosmos/gl.ts` is three.js with custom shaders: 51,870 points on capable
   devices, fewer if frames run late. Shapes are textures. One pass moves every
   point on its own spring, the next draws them.
-- `lib/cosmos/route.ts` picks the shape: scrolling slides along `sequence`, the
-  terminal hops through `bus.guest`.
+- `lib/cosmos/route.ts` picks the shape: scrolling slides along `sequence`, longer
+  jumps hop straight there.
+- `lib/world.ts` times the opening: whole, straining, burst, rebuilt. It fires a
+  `burst` event, which also knocks the word "break" in the headline.
 - `lib/cosmos/flat.ts` is the 2D fallback with 1,729 points. Keep both in step.
 - `?engine=gl` or `?engine=2d` forces one while testing.
 
@@ -54,8 +58,8 @@ if the joke is removed. The resume stays straight.
   for screen readers.
 - `lib/loose.ts` moves pieces with the CSS `translate` and `rotate` properties.
   Scroll effects use `transform`, so the two never fight.
-- `mess()` fires a `mess` event. The dots and robots listen for it too.
-- With reduced motion on, nothing moves and the terminal says so.
+- `mess()` fires a `mess` event. The dots and puzzle agents listen for it too. Clicking the world calls it.
+- With reduced motion on, nothing moves.
 
 ## Gotchas
 
