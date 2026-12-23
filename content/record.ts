@@ -51,7 +51,7 @@ export const awards: Award[] = [
     detail: "Read arithmetic from images with transfer learning, then shipped it as an app.",
     year: "2021",
     link: {
-      label: "See the code",
+      label: "Code",
       href: "https://github.com/imtiazx/Extracting-Arithmetic-Expression-using-YOLO",
     },
   },

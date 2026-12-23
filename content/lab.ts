@@ -6,12 +6,26 @@ export interface Experiment {
   note?: string;
   /** Plays a film from content/films.ts across the full width. */
   film?: string;
+  /** Where to read more on this site. */
+  more?: { label: string; href: string };
   media?:
     | { kind: "image"; src: string; widths: [number, number]; width: number; height: number; alt: string }
     | { kind: "video"; src: string; poster: string; width: number; height: number; alt: string };
 }
 
 export const experiments: Experiment[] = [
+  {
+    id: "torquelens",
+    title: "TorqueLens",
+    when: "In development, 2026",
+    body: [
+      "What if a car could show you everything that has ever gone wrong with it? Pull it apart and each complaint glows on the part it came from.",
+      "Then the same complaints drift into a galaxy, where similar faults find each other, and settle into a graph of parts, platforms and suppliers.",
+    ],
+    note: "A hobby project. The car, the brand and every fault are made up.",
+    film: "torquelens",
+    more: { label: "How TorqueLens works", href: "/work/torquelens" },
+  },
   {
     id: "printline",
     title: "Printline",

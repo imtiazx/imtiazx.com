@@ -23,6 +23,8 @@ export interface CaseStudy {
   name: string;
   headline: string;
   summary: string;
+  /** The same project in resume language. */
+  resume: string;
   context: string;
   /** Short status shown next to the name. */
   status: string;
@@ -35,6 +37,9 @@ export interface CaseStudy {
   limits: string;
 }
 
+/** The order projects hand over to each other. The last one leads to the Lab. */
+export const tour = ["torquelens", "accenova", "ragscope"];
+
 export const work: CaseStudy[] = [
   {
     slug: "accenova",
@@ -42,6 +47,8 @@ export const work: CaseStudy[] = [
     headline: "A shopping agent I would actually trust with my card.",
     summary:
       "It fills a cart from text, voice or a photo. Then it stops. Paying needs your yes to the exact amount, and the agent has no way around that.",
+    resume:
+      "Designed a shopping agent that cannot pay without the customer’s approval of the exact amount. Every one of its 15 checkout attack types is blocked in the project’s own test suite, backed by 404 offline tests.",
     context: "Personal build for the Accenture x OpenAI Hackathon",
     status: "Hackathon entry",
     year: "2026",
@@ -112,6 +119,8 @@ export const work: CaseStudy[] = [
     headline: "Four search strategies walk into your documents.",
     summary:
       "One comes out the winner. Upload your files, ask a question, and the scores tell you which one to ship.",
+    resume:
+      "Built and launched a tool that runs four retrieval strategies side by side on a user’s own documents and scores them for quality and latency, so teams can choose on evidence.",
     context: "Personal open source project, live and free to try",
     status: "Live, update on the way",
     year: "2026",
@@ -186,6 +195,8 @@ export const work: CaseStudy[] = [
     headline: "This car has broken this way before. Let me find it.",
     summary:
       "A 3D workspace that finds past vehicle issues like the one in front of you, shows where they sit on the car, and groups them into families.",
+    resume:
+      "Prototyping similarity search for automotive issues: new reports are matched against past ones, grouped into failure families and shown on a 3D vehicle and a knowledge graph. All data is synthetic.",
     context: "Personal Three.js experiment, still being built",
     status: "In development",
     year: "2026",

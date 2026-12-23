@@ -55,5 +55,9 @@ export const channels: Channel[] = [
 
 export const linkedin = channels[0].url;
 
-/** What the dots at the bottom of every page say, in turn. */
-export const greetings = ["hello", "নমস্কার", "مرحبا", "hola", "नमस्ते", "bonjour", "こんにちは", "ciao"];
+/** The last thing every page says, next to two hands holding the world. */
+export const closing = {
+  line: "It only holds together in human hands.",
+  body: "AI finds the pattern. People decide what it means. The work I care about needs both.",
+  invite: "Let’s build something worth holding.",
+};

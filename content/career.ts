@@ -1,65 +1,81 @@
-// Career history. `years` drives the home page, `chapters` drives /resume.
+// Career history. `years` drives the home page, everything else drives /resume.
+// The resume is written straight: outcome first, then how, then the tools.
 
 export interface Chapter {
   years: string;
   title: string;
-  body: string;
   points: string[];
+  tools: string;
 }
+
+export const summary =
+  "Data and AI consultant with five years at Accenture and a master’s in statistics. I lead generative AI work from the first business case to a system people use: agents that operate inside engineering platforms, evaluation that shows whether they can be trusted, and governance that holds up in review. Equally comfortable in a steering meeting and in the code.";
+
+/** The four numbers worth remembering. Also in the points below, with context. */
+export const impact = [
+  { value: "75%", label: "less manual effort on telecom network planning, from 600 person-days to 150" },
+  { value: "1,500+", label: "planning errors prevented each year across fiber projects" },
+  { value: "100+", label: "machine learning and generative AI systems assessed for risk" },
+  { value: "25+", label: "internal studies published on how large language models behave" },
+];
 
 export const chapters: Chapter[] = [
   {
-    years: "Now",
-    title: "Agents for engineering teams",
-    body: "Engineers ask in plain language, and the agent does the paperwork inside 3DEXPERIENCE and JIRA.",
+    years: "2026 to now",
+    title: "Agentic AI for engineering change and issue management",
     points: [
-      "Building an agentic system for automotive issue management in JIRA: creating, assigning, tracking and routing issues by conversation.",
-      "Built agents for change management in Siemens Teamcenter.",
-      "Developed an agentic solution on the Dassault Systèmes 3DEXPERIENCE platform for engineering change management, from change actions and part revisions to approvals.",
-      "Designed the orchestration between LLMs and PLM APIs so each state change follows the rules and leaves an audit log.",
+      "Lead the design of a multi-agent system that lets automotive engineers run change management in plain language, from raising a change action and revising a part to routing it for approval.",
+      "Architected the orchestration between language models and PLM APIs, so every state change follows the platform’s own rules and leaves an audit trail.",
+      "Extending the same approach to Jira, where an agent creates, assigns, tracks and routes engineering issues. In development.",
+      "The first proof of concept earned an extended engagement and opened new client conversations.",
     ],
+    tools: "LLM orchestration, function calling, 3DEXPERIENCE, Teamcenter, Jira, Python",
   },
   {
     years: "2025 to 2026",
-    title: "AI across product data",
-    body: "Agents and retrieval over bills of materials, keeping Siemens Teamcenter and SAP in step.",
+    title: "Agents for product data and bills of materials",
     points: [
-      "Built agents and domain-specific retrieval for BOM validation, quality checks and data sync across Siemens Teamcenter and SAP.",
-      "Integrated agents with SAP for procurement, material and inventory management.",
-      "Built a multi-user conversational platform grounded in engineering knowledge, reducing manual validation.",
+      "Built agents that validate bills of materials, run quality checks and keep Siemens Teamcenter and SAP in agreement.",
+      "Connected engineering to procurement, material and inventory data in SAP, so design decisions reach the supply chain sooner.",
+      "Delivered a multi-user assistant grounded in engineering knowledge, which shortened manual validation cycles and grew into multi-client interest.",
     ],
+    tools: "RAG, agents, Azure OpenAI, Azure AI Search, Teamcenter, SAP",
   },
   {
     years: "2024 to 2025",
-    title: "Checking words against pictures",
-    body: "A telecom survey system that compares what was written with what the site photos show.",
+    title: "Multimodal validation for telecom networks",
     points: [
-      "Designed and deployed a GenAI validation system that checks survey text against on-site images for a telecom client.",
-      "Cut manual engineering effort by 75%, from 600 to 150 person-days.",
-      "Prevented 1,500+ planning errors a year across fiber network projects.",
+      "Designed and deployed a system that checks written site surveys against photos of the same site, before errors reach the build.",
+      "Cut manual engineering effort by 75%, from 600 to 150 person-days, and prevented more than 1,500 planning errors a year.",
     ],
+    tools: "Multimodal LLMs, computer vision, validation pipelines, Python",
   },
   {
     years: "2023 to 2024",
-    title: "Learning how LLMs fail",
-    body: "More than 25 internal studies, turned into repeatable ways to test LLM systems.",
+    title: "LLM evaluation and applied research",
     points: [
-      "Published 25+ internal experimental studies and developed repeatable evaluation methods for LLM systems.",
+      "Published more than 25 internal studies on LLM behavior, cost and reliability, used to shape solution design and delivery.",
+      "Turned the methods into repeatable evaluations that other teams could run on their own systems.",
     ],
+    tools: "LLM evaluation, experiment design, prompt engineering, LangChain, LangFlow",
   },
   {
     years: "2023",
-    title: "Responsible AI",
-    body: "Risk assessments for more than 100 machine learning and GenAI systems.",
+    title: "Responsible AI and governance",
     points: [
-      "Assessed 100+ ML and GenAI systems for risk and worked with teams on validation and mitigation.",
+      "Assessed more than 100 machine learning and generative AI systems and worked with their owners on validation and mitigation.",
+      "Created governance frameworks aligned with emerging AI regulation, and supported client proposals on ethical AI.",
     ],
+    tools: "AI risk assessment, governance frameworks, EU AI Act alignment",
   },
   {
     years: "2021 to 2022",
-    title: "Machine learning for water networks",
-    body: "First role at Accenture: applied models for water infrastructure.",
-    points: ["Built applied machine learning models for water infrastructure."],
+    title: "Machine learning for water infrastructure",
+    points: [
+      "Built models that flag likely lead contamination with about 85% accuracy, and detect faulty flow meters to reduce water loss.",
+      "Estimated how long buried assets would last, using survival analysis.",
+    ],
+    tools: "Python, anomaly detection, survival analysis, predictive modeling",
   },
 ];
 
@@ -71,24 +87,33 @@ export const education = [
 export const skills: { group: string; items: string }[] = [
   {
     group: "Generative AI",
-    items: "Agents, orchestration, RAG, function calling, prompt design, LLM evaluation",
+    items: "Multi-agent systems, orchestration, RAG, function calling, prompt engineering, LangGraph, LangChain, LangFlow",
   },
+  { group: "Evaluation and trust", items: "LLM evaluation, experiment design, AI risk assessment, governance, EU AI Act alignment" },
   {
-    group: "Statistics and ML",
-    items: "Statistical modeling, experiment design, deep learning, NLP, computer vision",
+    group: "Machine learning",
+    items: "Statistical modeling, deep learning, NLP, computer vision, survival analysis, ensemble methods",
   },
-  {
-    group: "Responsible AI",
-    items: "Risk assessment, governance, validation, mitigation",
-  },
-  {
-    group: "Tools",
-    items: "Python, SQL, R, Azure OpenAI, OpenAI API, Claude, LangChain, LangFlow, FastAPI, Hugging Face, Streamlit",
-  },
+  { group: "Engineering platforms", items: "Siemens Teamcenter, Dassault Systèmes 3DEXPERIENCE, SAP, Jira" },
+  { group: "Models and frameworks", items: "Azure OpenAI, OpenAI API, Claude API, Claude Code, Hugging Face, FastAPI, Streamlit" },
+  { group: "Languages and tools", items: "Python, SQL, R, PostgreSQL, PostGIS, Azure AI Search, Docker, Git" },
 ];
 
-export const summary =
-  "Data and AI consultant with about five years at Accenture, in the Supply Chain and Engineering practice. I take AI from strategy to working systems: agents inside engineering platforms, evaluation methods for LLMs, and governance that teams can follow. Trained as a statistician, and still hands on with the code.";
+/** Work outside the job title. */
+export const beyond = [
+  {
+    title: "Mentor, decentralized science",
+    body: "Guided students and independent researchers on AI, Web3 and open science projects.",
+  },
+  {
+    title: "On-chain research, since 2018",
+    body: "Protocol design, token economics and on-chain data across two market cycles, with early testing on more than 15 networks.",
+  },
+  {
+    title: "Recognition at Accenture",
+    body: "Awards for collaboration, delivery and leadership in generative AI work. An AI art piece was shown to more than 1,000 people at a company townhall.",
+  },
+];
 
 export interface Year {
   year: number;
