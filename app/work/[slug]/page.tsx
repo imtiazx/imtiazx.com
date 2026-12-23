@@ -6,7 +6,8 @@ import { FilmCut } from "@/components/FilmCut";
 import { Loop } from "@/components/Loop";
 import { getFilm } from "@/content/films";
 import { Hypercar } from "@/components/Hypercar";
-import { getCase, work } from "@/content/work";
+import { NextStop } from "@/components/NextStop";
+import { getCase, tour, work } from "@/content/work";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -23,11 +24,12 @@ export default async function CasePage({ params }: Props) {
   const { slug } = await params;
   const c = getCase(slug);
   if (!c) notFound();
-  const next = work[(work.indexOf(c) + 1) % work.length];
+  const order = tour.map((id) => work.find((w) => w.slug === id)!);
+  const next = order[tour.indexOf(slug) + 1];
 
   return (
     <main id="main" className="page">
-      <header className="wrap case-head">
+      <header className="wrap case-head" data-stop={c.name}>
         <h1 key={c.slug} data-glide-target style={{ viewTransitionName: "glide" }}>{c.name}</h1>
         <p className="case-line">{c.headline}</p>
         <p className="lead">{c.summary}</p>
@@ -115,12 +117,11 @@ export default async function CasePage({ params }: Props) {
         </div>
       )}
 
-      <nav className="wrap case-next" data-glide-scope aria-label="Next project">
-        <p>Next project</p>
-        <GlideLink href={`/work/${next.slug}`}>
-          <span data-glide>{next.name}</span>
-        </GlideLink>
-      </nav>
+      {next ? (
+        <NextStop href={`/work/${next.slug}`} name={next.name} line={next.headline} />
+      ) : (
+        <NextStop href="/lab" name="Lab" line="Films, research and some very early AI art." />
+      )}
     </main>
   );
 }

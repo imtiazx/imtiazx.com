@@ -391,7 +391,7 @@ export function Puzzle() {
   }
 
   return (
-    <section className="puzzle" id="puzzle" data-mode={mode.kind}>
+    <section className="puzzle" id="puzzle" data-stop="Puzzle" data-mode={mode.kind}>
       <div className="wrap">
         <div className="split-head">
           <Loose text="Seven agents. Some are lying." />

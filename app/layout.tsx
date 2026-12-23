@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { Closing } from "@/components/Closing";
 import { Cosmos } from "@/components/Cosmos";
 import { GlideArrival } from "@/components/GlideLink";
 import { Nav } from "@/components/Nav";
 import { Physics } from "@/components/Physics";
-import { SayHi } from "@/components/SayHi";
 import { channels, site } from "@/content/site";
 import "./globals.css";
 
@@ -61,7 +61,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Cosmos />
         <Nav />
         {children}
-        <SayHi />
+        <Closing />
         <Physics />
         <GlideArrival />
       </body>

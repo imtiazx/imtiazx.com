@@ -66,10 +66,15 @@ export function Reel() {
   };
 
   return (
-    <section className="wrap section reel" id="films">
+    <section className="wrap section reel" id="films" data-stop="Films">
       <div className="split-head">
         <Loose text="Proof that it moves." />
-        <p className="lead">I like building things. I also like filming them. These are the good seconds.</p>
+        <div className="lead-stack">
+          <p className="lead">I like building things. I also like filming them. These are the good seconds.</p>
+          <GlideLink className="btn quiet" href="/lab">
+            Open the Lab
+          </GlideLink>
+        </div>
       </div>
       <div ref={box} className="reel-stage">
         <canvas ref={glow} className="reel-glow" width={32} height={18} aria-hidden="true" />

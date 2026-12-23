@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 
 export function Receipts() {
   return (
-    <section className="wrap section" id="receipts">
+    <section className="wrap section" id="receipts" data-stop="Receipts">
       <div className="split-head">
         <Loose text="Receipts." />
       </div>
