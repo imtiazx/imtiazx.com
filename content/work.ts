@@ -14,6 +14,8 @@ export interface CaseFigure {
   height: number;
   alt: string;
   caption: string;
+  /** A silent loop to play in place of the picture. */
+  loop?: { src: string; poster: string };
 }
 
 export interface CaseStudy {
@@ -217,6 +219,7 @@ export const work: CaseStudy[] = [
     figures: [
       {
         src: "/work/torquelens-vehicle",
+        loop: { src: "/films/torquelens-loop.mp4", poster: "/films/torquelens-poster.webp" },
         widths: [900, 1600],
         width: 1600,
         height: 900,
@@ -225,6 +228,7 @@ export const work: CaseStudy[] = [
       },
       {
         src: "/work/torquelens-galaxy",
+        loop: { src: "/films/torquelens-map.mp4", poster: "/films/torquelens-map-poster.webp" },
         widths: [900, 1600],
         width: 1600,
         height: 900,
@@ -233,6 +237,7 @@ export const work: CaseStudy[] = [
       },
       {
         src: "/work/torquelens-knowledge",
+        loop: { src: "/films/torquelens-graph.mp4", poster: "/films/torquelens-graph-poster.webp" },
         widths: [900, 1600],
         width: 1600,
         height: 900,

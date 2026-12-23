@@ -36,19 +36,25 @@ about projects, jobs or results.
 | Day job | `content/dayjob.ts` |
 | The puzzle | `content/puzzle.ts` |
 | Hobby projects and case studies | `content/work.ts` |
-| Clips | `content/films.ts` |
+| Films, on the home page, project pages and the Lab | `content/films.ts` |
 | Years, resume history, skills | `content/career.ts` |
 | Certificates, competitions | `content/record.ts` |
 | Lab | `content/lab.ts` |
 
-### Add a clip
+### Add a film
 
-1. Export an H.264 MP4, ideally under 15 MB, and save it in `public/films/`, for
-   example `public/films/accenova.mp4`.
-2. In `content/films.ts`, set `src: "/films/accenova.mp4"`.
+Give it a one word name, for example `torquelens`, and save three files in
+`public/films/`:
 
-It plays silently while on screen. Visitors on data saver or reduced motion get
-the poster and a play button.
+- `torquelens-loop.mp4`: about ten silent seconds for the home page, under 3 MB
+- `torquelens.mp4`: a cut of 20 to 40 seconds with sound, under 15 MB
+- `torquelens-poster.webp`: one good frame, 1600 px wide
+
+Then add an entry in `content/films.ts`. The full film stays on Twitter. A film
+without a `post` simply has no Twitter link. A project page picks up the film with
+the same id. In the Lab, set `film` on the entry in `content/lab.ts`.
+
+Visitors on data saver or reduced motion get the poster and a play button.
 
 ### Add an image
 

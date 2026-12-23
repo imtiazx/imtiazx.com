@@ -79,6 +79,12 @@ export const sound = {
     if (!on) setTimeout(() => !on && ctx?.suspend(), 900);
     return on;
   },
+  /** Quiet, for when a film brings its own music. */
+  hush() {
+    if (!on) return;
+    sound.toggle();
+    dispatchEvent(new Event("hush"));
+  },
   step(i: number) {
     if (!on || !ctx) return;
     const chord = CHORDS[i % CHORDS.length];

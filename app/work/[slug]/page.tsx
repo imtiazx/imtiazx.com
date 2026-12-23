@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { GlideLink } from "@/components/GlideLink";
 import { Picture } from "@/components/Picture";
+import { FilmCut } from "@/components/FilmCut";
+import { Loop } from "@/components/Loop";
+import { getFilm } from "@/content/films";
 import { Hypercar } from "@/components/Hypercar";
 import { getCase, work } from "@/content/work";
 
@@ -55,6 +58,12 @@ export default async function CasePage({ params }: Props) {
         )}
       </div>
 
+      {getFilm(slug) && (
+        <div className="wrap" id="film">
+          <FilmCut id={slug} />
+        </div>
+      )}
+
       <dl className="wrap case-facts">
         {c.facts.map((f) => (
           <div key={f.label}>
@@ -99,7 +108,7 @@ export default async function CasePage({ params }: Props) {
         <div className="wrap case-gallery">
           {c.figures.slice(slug === "torquelens" ? 0 : 1).map((f) => (
             <figure key={f.src} className="case-figure">
-              <Picture {...f} sizes="(min-width: 900px) 46vw, 92vw" />
+              {f.loop ? <Loop {...f.loop} alt={f.alt} /> : <Picture {...f} sizes="(min-width: 900px) 46vw, 92vw" />}
               <figcaption className="caption">{f.caption}</figcaption>
             </figure>
           ))}
