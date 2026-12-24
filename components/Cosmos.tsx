@@ -162,9 +162,13 @@ export function Cosmos() {
         down.live = true;
       }
       engine.hold(false);
-      // On the hands, a finger plays the strings like a mouse does.
-      if (down.touch && bus.shape >= REACH) engine.pointer(e.clientX, e.clientY);
-      else engine.drag(dx, down.touch ? 0 : dy, dt);
+      if (bus.shape >= REACH) {
+        // Turning the hands is not squeezing them.
+        if (Math.hypot(down.dx, down.dy) > 24) engine.press(null);
+        // A finger also plays the strings on its way, like a mouse does.
+        if (down.touch) engine.pointer(e.clientX, e.clientY);
+      }
+      engine.drag(dx, down.touch ? 0 : dy, dt);
     };
     const onUp = (e: PointerEvent) => {
       clearTimeout(wait);

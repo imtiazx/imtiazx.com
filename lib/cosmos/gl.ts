@@ -36,7 +36,7 @@ import { ORB, TIPS, loadHands } from "@/lib/hands";
 import { createStory } from "@/lib/story";
 import { createCycle, world } from "@/lib/world";
 import { bus } from "./bus";
-import { createRoute } from "./route";
+import { createRoute, swing } from "./route";
 import type { Engine } from "./engine";
 
 const shared = /* glsl */ `
@@ -1000,6 +1000,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   let idle = 9;
   let wasNear = -1;
   let fresh = 0;
+  let here = 0;
   const aim = { x: 0, y: 0 };
 
   const route = createRoute();
@@ -1080,15 +1081,19 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     if (near !== wasNear) {
       wasNear = near;
       fresh = 0.9;
+      here = 0;
     }
     fresh -= dt;
-    const front = fresh > 0 || near >= REACH;
+    here += dt;
+    const front = fresh > 0;
+    // A flick sends the hands round for a while. How fast is up to the flick.
+    const glide = front ? 9 : near >= REACH ? 0.9 : 1.7;
     if (!held) {
       idle += dt;
-      spin.x *= Math.exp(-dt * (front ? 9 : 1.7));
-      spin.y *= Math.exp(-dt * (front ? 9 : 1.7));
+      spin.x *= Math.exp(-dt * glide);
+      spin.y *= Math.exp(-dt * glide);
       if (front) turn.slerp(home, ease(7));
-      else if (idle > 0.9) turn.slerp(home, ease(near === WORLD ? 0.55 : 1.9));
+      else if (idle > 0.9) turn.slerp(home, ease(near === WORLD || near >= REACH ? 0.55 : 1.9));
     }
     const speed = Math.hypot(spin.x, spin.y);
     if (speed > 0.0001) {
@@ -1097,11 +1102,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       turn.premultiply(step);
     }
     const loose = solid(near) ? 1 : 0.32;
-    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
+    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : swing(near, here);
     // Take the short way round when the pace changes.
     to += Math.round((drift - to) / 6.28319) * 6.28319;
     drift += (to - drift) * (reads.uIntro.value < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 9));
-    swayQ.setFromAxisAngle(axis.set(0, 1, 0), (still ? 0.35 : drift + aim.x * 0.35) * loose);
+    swayQ.setFromAxisAngle(axis.set(0, 1, 0), still ? (solid(near) ? 0.35 : 0) : drift + aim.x * 0.35 * loose);
     step.setFromAxisAngle(axis.set(1, 0, 0), aim.y * 0.12 * loose);
     base.uTurn.value.makeRotationFromQuaternion(swayQ.premultiply(step).premultiply(turn));
 
@@ -1266,8 +1271,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       else story.press(on);
     },
     drag(dx, dy, dt) {
-      // The hands always face you. What they hold turns by itself.
-      if (route.near() >= REACH) return;
+      fresh = 0;
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spin.x = spin.x * 0.5 + dx * k * 1.15 * 0.5;
       spin.y = spin.y * 0.5 + dy * k * 1.15 * 0.5;

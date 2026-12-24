@@ -39,7 +39,8 @@ if the joke is removed. The resume stays straight.
   The route stops at `HOLD`; the engines swap in the current act themselves.
 - The number in the headline goes up with every `burst`. It starts at 1,729 on purpose.
 - Captions for the hands sit in the copy, never on the hands.
-- Every shape arrives facing the visitor. Vertical swipes never turn anything.
+- Every shape arrives facing the visitor, then swings slowly (`swing` in `lib/cosmos/route.ts`).
+  A drag turns it, faster if the drag is faster. Vertical swipes never turn anything.
 - Sound always fades before it stops, also when the tab closes (`lib/sound.ts`).
 - One film at a time: every `<video>` takes a seat in `lib/screen.ts`, except the
   silent home reel, which has one screen of its own.
