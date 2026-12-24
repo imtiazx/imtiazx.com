@@ -36,6 +36,7 @@ export function Cosmos() {
     if (!el) return;
     let queued = 0;
     let on = false;
+    let open = false;
     const glued = (w: number) => {
       const b = el.getBoundingClientRect();
       return { x: b.left + b.width / 2, y: b.top + b.height * 0.49, scale: Math.min(b.width * (w < 900 ? 0.44 : 0.47), b.height * 0.54), pin: true };
@@ -43,10 +44,16 @@ export function Cosmos() {
     const read = () => {
       queued = 0;
       const b = el.getBoundingClientRect();
-      const k = (innerHeight * 0.66 - b.top) / (innerHeight * 0.42);
-      if (k > 0 && b.bottom > 0) {
+      // How much of the way in. Reached early and with room to spare, because
+      // phone screens change height whenever the address bar comes and goes.
+      const k = (innerHeight * 0.74 - b.top) / (innerHeight * 0.32);
+      if (k >= 1) open = true;
+      // Once together, the hands stay together until they are nearly out of view.
+      else if (k < 0.12) open = false;
+      const inView = b.bottom > innerHeight * 0.08;
+      if (k > 0 && inView) {
         on = true;
-        bus.shape = REACH + Math.min(1, k) ** 1.4;
+        bus.shape = REACH + (open ? 1 : k ** 1.4);
         bus.place = glued;
         bus.presence = 1;
         bus.grab = true;
@@ -73,7 +80,9 @@ export function Cosmos() {
     const box = holder.current!;
     let engine: Engine | null = null;
     let gone = false;
-    let down: { x: number; y: number; t: number; moved: number } | null = null;
+    let down: { x: number; y: number; t: number; dx: number; dy: number; touch: boolean; live: boolean; pressed: boolean } | null = null;
+    let wait: ReturnType<typeof setTimeout>;
+    let lost = 0;
 
     const fresh = () => {
       const c = document.createElement("canvas");
@@ -82,11 +91,22 @@ export function Cosmos() {
       return c;
     };
     const start = async () => {
-      if (hasGPU()) {
+      if (hasGPU() && lost < 2) {
         try {
           const { createGL } = await import("@/lib/cosmos/gl");
           if (gone) return;
-          engine = createGL(fresh());
+          const c = fresh();
+          // Phones take the graphics card back when memory is short, which would
+          // leave an empty screen. Start again, and the second time go without it.
+          c.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            if (gone || !engine) return;
+            lost++;
+            engine.destroy();
+            engine = null;
+            setTimeout(() => !gone && void start(), 250);
+          });
+          engine = createGL(c);
         } catch {
           engine = null;
         }
@@ -103,12 +123,22 @@ export function Cosmos() {
 
     const free = (t: EventTarget | null) =>
       bus.grab && t instanceof Element && !t.closest("a, button, input, form, h1, h2, p, canvas, video, .panel, header");
-    const onDown = (e: PointerEvent) => {
-      if (!engine || e.button !== 0 || !free(e.target) || engine.distance(e.clientX, e.clientY) > 1.35) return;
-      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
+    const grip = () => {
+      if (!down || !engine) return;
+      down.pressed = true;
       engine.hold(true);
       engine.press(true);
-      document.documentElement.classList.add("grabbing");
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!engine || e.button !== 0 || !free(e.target) || engine.distance(e.clientX, e.clientY) > 1.35) return;
+      const touch = e.pointerType === "touch";
+      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0, dy: 0, touch, live: !touch, pressed: false };
+      // A finger landing here is usually about to scroll, so give it a moment first.
+      if (touch) wait = setTimeout(grip, 170);
+      else {
+        grip();
+        document.documentElement.classList.add("grabbing");
+      }
     };
     const onMove = (e: PointerEvent) => {
       if (!engine) return;
@@ -122,16 +152,30 @@ export function Cosmos() {
       if (!down) return;
       const dx = e.clientX - down.x;
       const dy = e.clientY - down.y;
-      down.moved += Math.hypot(dx, dy);
+      const dt = (e.timeStamp - down.t) / 1000;
+      Object.assign(down, { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: down.dx + dx, dy: down.dy + dy });
+      if (!down.live) {
+        // Only a clearly sideways swipe turns a shape. Scrolling never does.
+        if (Math.hypot(down.dx, down.dy) < 12) return;
+        clearTimeout(wait);
+        if (Math.abs(down.dx) < Math.abs(down.dy) * 1.5) return;
+        down.live = true;
+      }
       engine.hold(false);
-      engine.drag(dx, e.pointerType === "touch" ? 0 : dy, (e.timeStamp - down.t) / 1000);
-      down = { ...down, x: e.clientX, y: e.clientY, t: e.timeStamp };
+      // On the hands, a finger plays the strings like a mouse does.
+      if (down.touch && bus.shape >= REACH) engine.pointer(e.clientX, e.clientY);
+      else engine.drag(dx, down.touch ? 0 : dy, dt);
     };
     const onUp = (e: PointerEvent) => {
+      clearTimeout(wait);
       if (!down) return;
+      const cancelled = e.type === "pointercancel";
+      const tap = !cancelled && Math.hypot(down.dx, down.dy) < (down.touch ? 12 : 6);
+      if (tap && !down.pressed) grip();
       engine?.hold(false);
-      engine?.press(e.type === "pointercancel" ? null : false);
-      if (down.moved < 6 && e.type !== "pointercancel") {
+      engine?.press(cancelled || (down.touch && !tap && !down.pressed) ? null : false);
+      if (down.touch) engine?.pointer(-9999, 0);
+      if (tap) {
         // Break the world and the page goes with it. Break a moon and only it does.
         const broke = engine?.pulse(e.clientX, e.clientY);
         if (broke === "world") mess();
@@ -162,6 +206,7 @@ export function Cosmos() {
     return () => {
       gone = true;
       clearTimeout(boot);
+      clearTimeout(wait);
       engine?.destroy();
       removeEventListener("pointerdown", onDown);
       removeEventListener("pointermove", onMove);

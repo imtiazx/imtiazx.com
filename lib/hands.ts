@@ -59,7 +59,11 @@ export function loadHands() {
       hands = { near, far, normal, cuff, index, half };
       return hands;
     })
-    .catch(() => null);
+    .catch(() => {
+      // A bad connection today is not a reason to give up. The next call tries again.
+      loading = null;
+      return null;
+    });
   return loading;
 }
 

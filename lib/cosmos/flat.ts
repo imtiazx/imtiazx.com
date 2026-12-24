@@ -58,12 +58,26 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   const moons = createSatellites();
   const wire = bodies().edges;
   let pin = 4;
+  let wasNear = -1;
+  let fresh = 0;
   let wasX = -9999;
   let vx = 0;
   const cycle = createCycle();
   const story = createStory();
   let eye = { angle: 0, cp: 1, sp: 0 };
   let gone = false;
+  let handy = false;
+  let asking = false;
+  const fetchHands = () => {
+    if (asking || handy) return;
+    asking = true;
+    void loadHands().then((m) => {
+      if (gone) return;
+      if (!m) return void setTimeout(() => (asking = false), 1500);
+      handy = true;
+      for (let i = REACH; i < HOLD + ACTS; i++) cache.delete(sequence[i]);
+    });
+  };
   const later = setTimeout(() => {
     void loadBrain().then((m) => {
       if (!m || gone) return;
@@ -72,9 +86,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       cache.delete(sequence[BRAIN]);
       cache.delete(sequence[HOLD + MIND]);
     });
-    void loadHands().then((m) => {
-      if (m && !gone) for (let i = REACH; i < HOLD + ACTS; i++) cache.delete(sequence[i]);
-    });
+    fetchHands();
   }, 1200);
   let presence = 0;
   let intro = still ? 1 : 0;
@@ -114,6 +126,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     clock += dt;
     intro = Math.min(1, intro + dt / 2);
     const way = route.step(dt, still, LAST);
+    if (bus.shape >= REACH) fetchHands();
     const together = way.a === REACH && way.b === HOLD && way.mix > 0.99;
     // The route only knows "together". Which act that is, the story decides.
     const a = together ? HOLD + story.a : way.a;
@@ -139,13 +152,23 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     chaos = Math.max(0, chaos - dt / 3.4);
     const pull = 46 * (1 - chaos) ** 2.2;
     const slip = 0.88 + chaos * 0.09;
+    // Every new shape starts out facing the visitor, however the last one was left.
+    if (near !== wasNear) {
+      wasNear = near;
+      fresh = 0.9;
+    }
+    fresh -= dt;
+    const front = fresh > 0 || near >= REACH;
     if (!held) {
       idle += dt;
-      spinX *= Math.exp(-dt * 1.7);
-      spinY *= Math.exp(-dt * 1.7);
-      if (idle > 1.2) {
-        yaw -= yaw * ease(solid(near) ? 0.55 : 1.7);
-        pitch -= pitch * ease(solid(near) ? 0.55 : 1.7);
+      spinX *= Math.exp(-dt * (front ? 9 : 1.7));
+      spinY *= Math.exp(-dt * (front ? 9 : 1.7));
+      if (front || idle > 0.9) {
+        // Take the short way round after a full spin.
+        yaw -= Math.round(yaw / 6.28319) * 6.28319;
+        const k = ease(front ? 7 : near === WORLD ? 0.55 : 1.9);
+        yaw -= yaw * k;
+        pitch -= pitch * k;
       }
     }
     yaw += spinX * dt;
@@ -159,7 +182,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const loose = solid(near) ? 1 : 0.32;
     let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
     to += Math.round((drift - to) / 6.28319) * 6.28319;
-    drift += (to - drift) * (intro < 1 ? 1 : ease(3));
+    drift += (to - drift) * (intro < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 9));
     const angle = -yaw + (still ? 0.35 : drift + aim * 0.35) * loose;
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
@@ -413,6 +436,8 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       else story.press(on);
     },
     drag(dx, dy, dt) {
+      // The hands always face you. What they hold turns by itself.
+      if (route.near() >= REACH) return;
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spinX = spinX * 0.5 - dx * k * 0.58;
       spinY = spinY * 0.5 - dy * k * 0.58;

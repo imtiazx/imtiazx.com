@@ -27,6 +27,10 @@ function settle() {
   if (!loud && best?.video.paused) void best.video.play().catch(() => {});
 }
 
+// A film with sound gets the same goodbye as the music: silent before the tab goes.
+if (typeof window !== "undefined")
+  addEventListener("pagehide", () => seats.forEach((s) => s.video.pause()));
+
 const calm = () =>
   Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) ||
   matchMedia("(prefers-reduced-motion: reduce)").matches;
