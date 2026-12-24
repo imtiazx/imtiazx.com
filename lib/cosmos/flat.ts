@@ -9,7 +9,7 @@ import { ORB, loadHands } from "@/lib/hands";
 import { createStory } from "@/lib/story";
 import { createCycle, flown } from "@/lib/world";
 import { bus } from "./bus";
-import { createRoute } from "./route";
+import { createRoute, swing } from "./route";
 import type { Engine } from "./engine";
 
 const N = 1729;
@@ -60,6 +60,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
   let pin = 4;
   let wasNear = -1;
   let fresh = 0;
+  let here = 0;
   let wasX = -9999;
   let vx = 0;
   const cycle = createCycle();
@@ -156,17 +157,21 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     if (near !== wasNear) {
       wasNear = near;
       fresh = 0.9;
+      here = 0;
     }
     fresh -= dt;
-    const front = fresh > 0 || near >= REACH;
+    here += dt;
+    const front = fresh > 0;
+    // A flick sends the hands round for a while. How fast is up to the flick.
+    const glide = front ? 9 : near >= REACH ? 0.9 : 1.7;
     if (!held) {
       idle += dt;
-      spinX *= Math.exp(-dt * (front ? 9 : 1.7));
-      spinY *= Math.exp(-dt * (front ? 9 : 1.7));
+      spinX *= Math.exp(-dt * glide);
+      spinY *= Math.exp(-dt * glide);
       if (front || idle > 0.9) {
         // Take the short way round after a full spin.
         yaw -= Math.round(yaw / 6.28319) * 6.28319;
-        const k = ease(front ? 7 : near === WORLD ? 0.55 : 1.9);
+        const k = ease(front ? 7 : near === WORLD || near >= REACH ? 0.55 : 1.9);
         yaw -= yaw * k;
         pitch -= pitch * k;
       }
@@ -180,10 +185,10 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
     const B = get(b);
     const enter = 1 - (1 - intro) ** 4;
     const loose = solid(near) ? 1 : 0.32;
-    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
+    let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : swing(near, here);
     to += Math.round((drift - to) / 6.28319) * 6.28319;
     drift += (to - drift) * (intro < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 9));
-    const angle = -yaw + (still ? 0.35 : drift + aim * 0.35) * loose;
+    const angle = -yaw + (still ? (solid(near) ? 0.35 : 0) : drift + aim * 0.35 * loose);
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
     const time = clock * 0.14;
@@ -436,8 +441,7 @@ export function createFlat(canvas: HTMLCanvasElement): Engine {
       else story.press(on);
     },
     drag(dx, dy, dt) {
-      // The hands always face you. What they hold turns by itself.
-      if (route.near() >= REACH) return;
+      fresh = 0;
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spinX = spinX * 0.5 - dx * k * 0.58;
       spinY = spinY * 0.5 - dy * k * 0.58;

@@ -1,3 +1,4 @@
+import { REACH, solid } from "@/lib/formations";
 import { bus } from "./bus";
 
 /**
@@ -35,4 +36,18 @@ export function createRoute() {
       return { a, b: a + 1, mix: at - a };
     },
   };
+}
+
+/** Seconds a shape faces you before it starts to turn. */
+const LOOK = 1.4;
+/**
+ * How far a shape has turned by itself, in radians, `t` seconds after it arrived.
+ * It faces you first, then swings slowly from side to side, passing the front
+ * every time. Hands swing the widest, charts the least, so they stay readable.
+ */
+export function swing(near: number, t: number) {
+  const s = Math.max(0, t - LOOK);
+  const settle = Math.min(1, s / 3);
+  const wide = near >= REACH ? 0.62 : solid(near) ? 0.4 : 0.24;
+  return Math.sin(s * 0.42) * wide * settle * settle * (3 - 2 * settle);
 }

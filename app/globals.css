@@ -58,6 +58,7 @@
   margin: 0;
 }
 html {
+  overscroll-behavior-x: none;
   overflow-x: clip;
   scroll-padding-top: 4.5rem;
   -webkit-text-size-adjust: 100%;
@@ -84,6 +85,9 @@ body {
   color: var(--ink);
   font: 400 1.0625rem/1.55 var(--font), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  /* A sideways swipe turns the shape. It must not send anyone back a page. */
+  overscroll-behavior-x: none;
+  touch-action: pan-y pinch-zoom;
   overflow-x: clip;
 }
 img,
