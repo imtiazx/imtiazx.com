@@ -14,12 +14,20 @@ let master: GainNode;
 let echo: DelayNode;
 let voices: OscillatorNode[] = [];
 let on = false;
+/** The page is hidden or closing. Remembers that the music should come back. */
+let away = false;
 
 function build() {
   ctx = new AudioContext();
   master = ctx.createGain();
   master.gain.value = 0;
-  master.connect(ctx.destination);
+  // Catches the loud moments, so small phone speakers never crackle.
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -10;
+  limit.ratio.value = 12;
+  limit.attack.value = 0.002;
+  limit.release.value = 0.2;
+  master.connect(limit).connect(ctx.destination);
   echo = ctx.createDelay(1);
   echo.delayTime.value = 0.38;
   const feedback = ctx.createGain();
@@ -52,8 +60,42 @@ function build() {
   );
 }
 
+/** Moves the volume from wherever it is right now. A jump is what makes speakers pop. */
+function fade(to: number, seconds: number) {
+  const t = ctx!.currentTime;
+  const g = master.gain;
+  const now = g.value;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(now, t);
+  g.setTargetAtTime(to, t, seconds);
+}
+
+/**
+ * Closing a tab cuts the sound wherever the wave happens to be, which is heard
+ * as a loud click. So the music is faded the moment the page is put away, which
+ * every browser reports before it closes a tab, and it stops completely after.
+ */
+function putAway() {
+  if (!ctx || away) return;
+  away = true;
+  fade(0, 0.012);
+  setTimeout(() => away && void ctx?.suspend(), 90);
+}
+function bringBack() {
+  if (!ctx || !away || document.hidden) return;
+  away = false;
+  if (on) void ctx.resume().then(() => fade(0.55, 0.5));
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => (document.hidden ? putAway() : bringBack()));
+  addEventListener("pagehide", putAway);
+  addEventListener("beforeunload", putAway);
+  addEventListener("pageshow", bringBack);
+  addEventListener("focus", bringBack);
+}
+
 function pluck(freq: number, length = 0.9, level = 0.14) {
-  if (!on || !ctx) return;
+  if (!on || !ctx || away) return;
   const t = ctx.currentTime;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
@@ -75,8 +117,7 @@ export const sound = {
     on = !on;
     if (on) dispatchEvent(new Event("music"));
     void ctx!.resume();
-    master.gain.cancelScheduledValues(ctx!.currentTime);
-    master.gain.setTargetAtTime(on ? 0.55 : 0, ctx!.currentTime, on ? 0.6 : 0.12);
+    fade(on ? 0.55 : 0, on ? 0.6 : 0.12);
     if (!on) setTimeout(() => !on && ctx?.suspend(), 900);
     return on;
   },

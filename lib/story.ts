@@ -9,7 +9,7 @@ import { sound } from "./sound";
 /** Seconds a shape is held, and seconds to become the next one. */
 const REST = 5.4;
 const CHANGE = 1.6;
-const FIRST = 2.4;
+const FIRST = 1.5;
 export const STRINGS = TIPS.length;
 const PARTS = 22;
 
@@ -128,8 +128,10 @@ export function createStory() {
         running = on;
         if (on) tell(this.a);
         else {
-          // Starts over from the dot next time.
-          this.a = this.b = this.mix = this.squeeze = this.fling = t = heldFor = grow = 0;
+          // Waits right here, and carries on when the hands are back in view.
+          if (this.mix > 0.5) this.a = this.b;
+          else this.b = this.a;
+          this.mix = this.squeeze = this.fling = t = heldFor = grow = 0;
           size = 1;
           pressed = closing = false;
         }
@@ -176,7 +178,7 @@ export function createStory() {
       const dy = s.px > -999 ? (s.py - oy) / reach : 0;
       const far = Math.hypot(dx, dy);
       const pull = s.px > -999 ? Math.exp(-((far / 1.9) ** 2)) : 0;
-      const wantYaw = Math.sin(clock * 0.55) * 0.42 * (1 - pull) - clamp(dx, -1.3, 1.3) * 0.62 * pull;
+      const wantYaw = Math.sin(clock * 0.55) * 0.24 * (1 - pull) - clamp(dx, -1.3, 1.3) * 0.62 * pull;
       const wantPitch = Math.sin(clock * 0.4 + 1) * 0.12 * (1 - pull) + clamp(dy, -1.3, 1.3) * 0.5 * pull;
       const spring = (v: number, x: number, want: number, k: number, c: number) => v + ((want - x) * k - v * c) * dt;
       lean.vyaw = spring(lean.vyaw, lean.yaw, wantYaw, 26, 3.4);

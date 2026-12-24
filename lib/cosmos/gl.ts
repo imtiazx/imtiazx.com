@@ -760,9 +760,13 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   palms.frustumCulled = false;
   palms.visible = false;
   let handy = false;
-  const fetchHands = () =>
+  let asking = false;
+  const fetchHands = () => {
+    if (asking || handy) return;
+    asking = true;
     void loadHands().then((m) => {
-      if (!m || gone) return;
+      if (gone) return;
+      if (!m) return void setTimeout(() => (asking = false), 1500);
       const g = palms.geometry;
       g.setAttribute("position", new BufferAttribute(m.near, 3));
       g.setAttribute("aFar", new BufferAttribute(m.far, 3));
@@ -772,11 +776,14 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       handy = true;
       for (let i = REACH; i < HOLD + ACTS; i++) drop(i);
     });
+  };
 
   // One row per act, four numbers per corner: where it goes, and its color.
   const trisData = new Float32Array(MAX_TRIS * 3 * ACTS * 4);
   const trisTexture = new DataTexture(trisData, MAX_TRIS * 3, ACTS, RGBAFormat, FloatType);
+  const filled = new Set<number>();
   function fillTris(i: number) {
+    filled.add(i);
     const { tris, tones } = act(i);
     for (let q = 0; q < MAX_TRIS; q++) {
       // Spare pieces hide inside the ones in use, so none appear out of thin air.
@@ -991,6 +998,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
   const spin = { x: 0, y: 0 };
   let held = false;
   let idle = 9;
+  let wasNear = -1;
+  let fresh = 0;
   const aim = { x: 0, y: 0 };
 
   const route = createRoute();
@@ -1015,6 +1024,11 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     const near = route.near();
     // The route only knows "together". Which act that is, the story decides.
     const together = a === REACH && b === HOLD && mix > 0.99;
+    // Somebody may get here before the quiet warm-up below has.
+    if (bus.shape >= REACH) {
+      fetchHands();
+      for (const i of [story.a, story.b]) if (!filled.has(i)) fillTris(i);
+    }
     if (together) {
       setPair(HOLD + story.a, HOLD + story.b);
       reads.uMix.value = story.mix;
@@ -1062,11 +1076,19 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     uniforms.uSize.value = Math.max(1.3, Math.min(near === 7 ? 1.8 : 3.4, spot.scale / 96) * (near === 7 ? 1 : Math.max(0.62, Math.sqrt(17290 / TIERS[tier].points)))) * (uniforms.uGlow.value ? 1.5 : 1);
     simUniforms.uReach.value = Math.min(110, Math.max(60, spot.scale * 0.3));
 
+    // Every new shape starts out facing the visitor, however the last one was left.
+    if (near !== wasNear) {
+      wasNear = near;
+      fresh = 0.9;
+    }
+    fresh -= dt;
+    const front = fresh > 0 || near >= REACH;
     if (!held) {
       idle += dt;
-      spin.x *= Math.exp(-dt * 1.7);
-      spin.y *= Math.exp(-dt * 1.7);
-      if (idle > 1.2) turn.slerp(home, ease(solid(near) ? 0.55 : 1.7));
+      spin.x *= Math.exp(-dt * (front ? 9 : 1.7));
+      spin.y *= Math.exp(-dt * (front ? 9 : 1.7));
+      if (front) turn.slerp(home, ease(7));
+      else if (idle > 0.9) turn.slerp(home, ease(near === WORLD ? 0.55 : 1.9));
     }
     const speed = Math.hypot(spin.x, spin.y);
     if (speed > 0.0001) {
@@ -1078,7 +1100,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     let to = near === WORLD ? clock * 0.13 : near === 7 ? Math.sin(clock * 0.09) * 0.55 : Math.sin(clock * 0.42) * 0.34;
     // Take the short way round when the pace changes.
     to += Math.round((drift - to) / 6.28319) * 6.28319;
-    drift += (to - drift) * (reads.uIntro.value < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 5));
+    drift += (to - drift) * (reads.uIntro.value < 1 ? 1 : ease(near === WORLD || near === 7 ? 3 : 9));
     swayQ.setFromAxisAngle(axis.set(0, 1, 0), (still ? 0.35 : drift + aim.x * 0.35) * loose);
     step.setFromAxisAngle(axis.set(1, 0, 0), aim.y * 0.12 * loose);
     base.uTurn.value.makeRotationFromQuaternion(swayQ.premultiply(step).premultiply(turn));
@@ -1216,7 +1238,7 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
     if (warmed === BRAIN) fetchBrain();
     if (warmed === REACH) fetchHands();
     if (warmed >= HOLD + ACTS) return;
-    if (warmed >= HOLD) fillTris(warmed - HOLD);
+    if (warmed >= HOLD && !filled.has(warmed - HOLD)) fillTris(warmed - HOLD);
     get(warmed++);
     later = setTimeout(warmUp, 90);
   };
@@ -1244,6 +1266,8 @@ export function createGL(canvas: HTMLCanvasElement): Engine | null {
       else story.press(on);
     },
     drag(dx, dy, dt) {
+      // The hands always face you. What they hold turns by itself.
+      if (route.near() >= REACH) return;
       const k = 1 / Math.max(120, spot.scale) / Math.max(dt, 0.008);
       spin.x = spin.x * 0.5 + dx * k * 1.15 * 0.5;
       spin.y = spin.y * 0.5 + dy * k * 1.15 * 0.5;
