@@ -7,13 +7,32 @@ export interface Experiment {
   /** Plays a film from content/films.ts across the full width. */
   film?: string;
   /** Where to read more on this site. */
-  more?: { label: string; href: string };
+  more?: { label: string; href: string; /** Served by another project on this domain, so a normal link. */ outside?: boolean };
   media?:
     | { kind: "image"; src: string; widths: [number, number]; width: number; height: number; alt: string }
     | { kind: "video"; src: string; poster: string; width: number; height: number; alt: string };
 }
 
 export const experiments: Experiment[] = [
+  {
+    id: "mizan",
+    title: "Mizan",
+    when: "New, December 2026",
+    body: [
+      "It worked in the demo. Would you sign for it? Mizan is Arabic for a balance scale, and a lab where you find out.",
+      "The first book is about a car that goes dark for two seconds and behaves perfectly in the workshop. Understand the problem, build the AI that finds the fault, attack it, launch it, and keep it alive for a year.",
+    ],
+    note: "A hobby project. The companies and the AI are simulated. The maths is real.",
+    more: { label: "Open Mizan", href: "/lab/mizan", outside: true },
+    media: {
+      kind: "image",
+      src: "/lab/balance",
+      widths: [700, 1400],
+      width: 1400,
+      height: 788,
+      alt: "A brass balance scale. One good demo on the left, six pieces of evidence on the right.",
+    },
+  },
   {
     id: "torquelens",
     title: "TorqueLens",
@@ -89,11 +108,5 @@ export const experiments: Experiment[] = [
     body: [
       "Years of reading crypto protocols: token design, unlock schedules, on-chain activity and early testnets. It taught me to distrust a beautiful story with no data behind it. Useful training for AI, as it turned out.",
     ],
-  },
-  {
-    id: "mizan",
-    title: "Mizan",
-    when: "Cooking",
-    body: ["Something about evaluation. That's all you're getting for now."],
   },
 ];

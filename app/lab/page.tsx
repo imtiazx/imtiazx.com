@@ -9,7 +9,7 @@ import { experiments } from "@/content/lab";
 
 export const metadata: Metadata = {
   title: "Lab",
-  description: "Films, research and early AI art from Imtiaz.",
+  description: "Mizan, a hands-on AI evaluation lab, plus films, research and early AI art from Imtiaz.",
 };
 
 export default function Lab() {
@@ -17,7 +17,7 @@ export default function Lab() {
     <main id="main" className="page">
       <header className="wrap case-head" data-stop="Lab">
         <Loose as="h1" text="Lab" />
-        <p className="lead">Films, research, early AI art and one thing I&rsquo;m not telling you about yet.</p>
+        <p className="lead">An evaluation lab you can play with, films, research and early AI art.</p>
         <nav className="lab-index" aria-label="In the Lab">
           {experiments.map((e) => (
             <a key={e.id} href={`#${e.id}`}>
@@ -38,9 +38,15 @@ export default function Lab() {
               {e.note && <p className="lab-note">{e.note}</p>}
               {e.more && (
                 <p>
-                  <GlideLink className="text-link" href={e.more.href}>
-                    {e.more.label}
-                  </GlideLink>
+                  {e.more.outside ? (
+                    <a className="text-link" href={e.more.href}>
+                      {e.more.label}
+                    </a>
+                  ) : (
+                    <GlideLink className="text-link" href={e.more.href}>
+                      {e.more.label}
+                    </GlideLink>
+                  )}
                 </p>
               )}
             </div>

@@ -44,6 +44,7 @@ about projects, jobs or results.
 | Years, and everything on the resume | `content/career.ts` |
 | Certificates, competitions | `content/record.ts` |
 | Lab | `content/lab.ts` |
+| Mizan, at `/lab/mizan` | Its own repository, [imtiazx/mizan](https://github.com/imtiazx/mizan). A rewrite in `next.config.mjs` passes that address on, so nothing here may start with `/lab/mizan` |
 
 ### Add a film
 
